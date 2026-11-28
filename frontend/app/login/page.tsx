@@ -39,6 +39,13 @@ function ResendButton({ onResend }: { onResend: () => void }) {
 
 type Mode = 'login' | 'signup' | 'forgot' | 'sent';
 
+// Where to go after signing in: the ?next= page this site sent the player
+// from, or home. Only paths on this site, so a link can't send them elsewhere.
+function afterSignIn(): string {
+	const next = new URLSearchParams(window.location.search).get('next');
+	return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
+}
+
 // How far along the flow each screen is; going up a step slides forward.
 const STEP: Record<Mode, number> = { login: 0, signup: 0, forgot: 1, sent: 2 };
 
@@ -77,7 +84,7 @@ export default function LoginPage() {
 			} else {
 				await login(email, password);
 			}
-			router.push('/');
+			router.push(afterSignIn());
 		} catch (err) {
 			if (mode === 'login') {
 				setFailedLogins((count) => count + 1);
@@ -90,7 +97,7 @@ export default function LoginPage() {
 
 	useEffect(() => {
 		if (user) {
-			router.push('/');
+			router.push(afterSignIn());
 		}
 	}, [user, router]);
 

@@ -939,7 +939,14 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
   .lb-card-found { transform: translateX(calc(var(--lb-shift, 0) * (100% + 20px))) scale(1.04); }
 }
 
+/* Ladder parties (US-7-T-3): the team circles. All three seats always render;
+   switching team size fades the extra seats and slides the row to stay centred. */
+.lb-party-row { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+.lb-party-slot { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease, background-color 0.24s ease; }
+.lb-party-slot[data-shown="false"] { opacity: 0; transform: scale(0.97); }
+
 @media (prefers-reduced-motion: reduce) {
+  .lb-party-row, .lb-party-slot { transition: none; }
   .lb-spin { animation-duration: 1.6s; }
   .lb-auth-check circle, .lb-auth-check path { stroke-dashoffset: 0; animation: none; }
   .lb-press, .lb-fold { transition: none; }
