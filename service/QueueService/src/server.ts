@@ -162,7 +162,6 @@ export function createQueueService(options: ServiceOptions = {}) {
 	};
 
 	const startGame = async (mode: QueueMode, entries: QueueEntry[], teams: [QueueEntry[], QueueEntry[]]) => {
-		const players = entries.flatMap((entry) => entry.members);
 		try {
 			const response = await fetch(`${gameServiceUrl}/game`, {
 				method: 'PUT',
@@ -174,11 +173,16 @@ export function createQueueService(options: ServiceOptions = {}) {
 			});
 			if (!response.ok) throw new Error(`GameService responded with status ${response.status}`);
 			const { gameId } = await response.json() as { gameId: string };
-			for (const { userId } of players) {
-				matching.delete(userId);
-				if (partyOf.has(userId)) hold(userId);
-				socketsByUserId.get(userId)?.emit('queue:matched', { gameId });
-			}
+			// The same teams as sent to GameService (parties are never split, so
+			// join order alone doesn't say who is on which team).
+			const names = teams.map((team) => team.flatMap((entry) => entry.members.map((player) => player.displayName)));
+			teams.forEach((team, index) => {
+				for (const { userId } of team.flatMap((entry) => entry.members)) {
+					matching.delete(userId);
+					if (partyOf.has(userId)) hold(userId);
+					socketsByUserId.get(userId)?.emit('queue:matched', { gameId, yourTeam: names[index], rivals: names[1 - index] });
+				}
+			});
 		} catch (error) {
 			console.error('[queue-service] could not start the game', error);
 			// Back to the front of the queue, in their original order. The next

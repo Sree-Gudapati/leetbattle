@@ -88,8 +88,9 @@ function playLadderMatch() {
 		sockets[0].fire('queue:state', { queue: '2v2', counts: { ...NO_ONE_QUEUED, '2v2': 4 } });
 		sockets[0].fire('queue:matched', { gameId: 'game-1' });
 	});
+	// "MATCH FOUND", then the match-start screen, then the game opens (3.4s).
 	act(() => {
-		vi.advanceTimersByTime(3_000);
+		vi.advanceTimersByTime(4_000);
 	});
 	return view;
 }
@@ -151,18 +152,18 @@ describe('US-7-T-3 coming back to the Ladder after a match (criterion 22)', () =
 		expect(sockets.length).toBe(2);
 	});
 
-	it('US-7-T-3 no longer shows "Match found" when the player comes back', () => {
+	it('US-7-T-3 no longer shows MATCH FOUND when the player comes back', () => {
 		const view = playLadderMatch();
 		goToGameAndBack(view);
 
-		expect(screen.queryByText('Match found')).toBeNull();
+		expect(screen.queryByText('MATCH FOUND')).toBeNull();
 	});
 
 	it('US-7-T-3 lets the player join a queue straight away when they come back', () => {
 		const view = playLadderMatch();
 		goToGameAndBack(view);
 
-		expect((screen.getByRole('button', { name: 'Join 2v2' }) as HTMLButtonElement).disabled).toBe(false);
+		expect((screen.getByRole('button', { name: 'PLAY' }) as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it('US-7-T-3 does not open the finished game again when the player comes back', () => {
@@ -185,7 +186,7 @@ describe('US-7-T-3 coming back to the Ladder after a match (criterion 22)', () =
 			queuedBy: null,
 		}));
 
-		// The teammate who came back with them fills a circle again.
-		expect(screen.getByLabelText('Bob')).toBeTruthy();
+		// The teammate who came back with them is in their team's seats again.
+		expect(screen.getByRole('complementary', { name: 'Your team' }).textContent).toContain('Bob');
 	});
 });

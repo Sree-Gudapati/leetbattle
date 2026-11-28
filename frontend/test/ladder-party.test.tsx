@@ -6,20 +6,20 @@
 //   3. Clicking the invite button opens a popup with an invite link.
 //   4. A signed-in player who opens the invite link sees a prompt asking if they
 //      want to join the party, and is only added after they confirm.
-//   7. When a player joins the party, a question-mark circle changes to show
-//      that player for every member of the party.
-//   8. The player circles show by default on the Ladder page and animate
-//      smoothly when switching between team sizes.
+//   7. When a player joins the party, an open seat in the "Your team" column
+//      changes to show that player for every member of the party.
+//   8. The team seats show by default on the Ladder page (their motion is
+//      covered by the US-10-T-10 Ladder tests).
 //   9. When one party member clicks to join a queue, the whole party is queued
 //      and the other members can't click the queue button.
 //  13. A party of 3 can't join the 2v2 or 1v1 queue, and a party of 2 can't
 //      join the 1v1 queue.
+// The page is the US-10-T-10 Ladder: a Team size tile, PLAY, then WAITING with
+// a square Leave button beside it, and the team seats down the sides.
 // The queue socket context is mocked; `emit` records what the page sends, so
 // nothing here talks to QueueService. The signed-in player is fakeUser (u1, Ada).
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeUser } from './helpers';
 
@@ -78,19 +78,17 @@ function configureQueue({ queue = null, party = null }: QueueOptions = {}) {
 	});
 }
 
-function joinButton(mode: QueueMode) {
-	return screen.getByRole('button', { name: `Join ${mode}` }) as HTMLButtonElement;
-}
+const playButton = () => screen.getByRole('button', { name: 'PLAY' }) as HTMLButtonElement;
 
-function teamSlots() {
-	return Array.from(screen.getByRole('group', { name: 'Your team' }).querySelectorAll('[data-party-slot]'));
-}
+// The seats in the player's own team column, and the name written on each.
+const seats = () => Array.from(screen.getByRole('complementary', { name: 'Your team' }).querySelectorAll('[data-seat]'));
+const seatNames = () => seats().map((seat) => seat.querySelector('[data-seat-name]')?.textContent);
+const filledSeats = () => seats().filter((seat) => seat.getAttribute('data-filled') === 'true');
 
-function shownSlots() {
-	return teamSlots().filter((slot) => slot.getAttribute('data-shown') === 'true');
+async function pickSize(size: QueueMode) {
+	await userEvent.click(screen.getByRole('button', { name: /^Team size/ }));
+	await userEvent.click(screen.getByRole('button', { name: size }));
 }
-
-const css = fs.readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8');
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -108,11 +106,11 @@ describe('US-7-T-3 invite button (criteria 1 and 2)', () => {
 		expect(screen.getByRole('button', { name: 'Invite friends' })).toBeTruthy();
 	});
 
-	it('US-7-T-3 gives the invite button the same shape as the Leave queue button', () => {
+	it('US-7-T-3 gives the invite button the same shape as the Leave button', () => {
 		configureQueue({ queue: '2v2' });
 		render(<LadderPage />);
 		const invite = screen.getByRole('button', { name: 'Invite friends' });
-		const leave = screen.getByRole('button', { name: 'Leave queue' });
+		const leave = screen.getByRole('button', { name: 'Leave' });
 
 		expect(invite.className).toBe(leave.className);
 	});
@@ -234,135 +232,124 @@ describe('US-7-T-3 opening an invite link (criterion 4)', () => {
 	});
 });
 
-describe('US-7-T-3 team circles (criteria 7 and 8)', () => {
-	it('US-7-T-3 shows the team circles on the Ladder page by default', () => {
+describe('US-7-T-3 team seats (criteria 7 and 8)', () => {
+	it('US-7-T-3 shows the player\'s team seats on the Ladder page by default', () => {
 		render(<LadderPage />);
 
-		expect(screen.getByRole('group', { name: 'Your team' })).toBeTruthy();
+		expect(screen.getByRole('complementary', { name: 'Your team' })).toBeTruthy();
 	});
 
-	it('US-7-T-3 shows one circle, the player, when they are not queued and not in a party', () => {
+	it('US-7-T-3 fills one seat, the player, when they are not queued and not in a party', () => {
 		render(<LadderPage />);
 
-		expect(shownSlots().length).toBe(1);
+		expect(filledSeats().length).toBe(1);
 	});
 
 	it.each([
 		['2v2', 2],
 		['3v3', 3],
-	] as [QueueMode, number][])('US-7-T-3 shows a circle for each seat on the team while waiting in %s', (mode, seats) => {
+	] as [QueueMode, number][])('US-7-T-3 shows a seat for each player on the team while waiting in %s', (mode, count) => {
 		configureQueue({ queue: mode });
 		render(<LadderPage />);
 
-		expect(shownSlots().length).toBe(seats);
+		expect(seats().length).toBe(count);
 	});
 
-	it('US-7-T-3 shows the player in the first circle', () => {
+	it('US-7-T-3 puts the player in the first seat', () => {
 		configureQueue({ queue: '2v2' });
 		render(<LadderPage />);
 
-		expect(shownSlots()[0].getAttribute('aria-label')).toBe('You');
+		expect(seatNames()[0]).toBe('Ada');
 	});
 
-	it('US-7-T-3 shows a question mark in a circle nobody has joined yet', () => {
-		configureQueue({ queue: '2v2', party: partyOf([ME]) });
+	it('US-7-T-3 leaves a seat nobody has joined open', () => {
+		configureQueue({ party: partyOf([ME]) });
 		render(<LadderPage />);
 
-		expect(shownSlots()[1].textContent).toBe('?');
+		expect(seatNames()[1]).toBe('Open');
 	});
 
-	it('US-7-T-3 shows a teammate who joined the party in the next circle', () => {
+	it('US-7-T-3 shows a teammate who joined the party in the next seat', () => {
 		configureQueue({ queue: '3v3', party: partyOf([ME, BOB]) });
 		render(<LadderPage />);
 
-		expect(shownSlots()[1].getAttribute('aria-label')).toBe('Bob');
+		expect(seatNames()[1]).toBe('Bob');
 	});
 
-	it('US-7-T-3 shows the teammate\'s initial instead of the question mark', () => {
-		configureQueue({ queue: '3v3', party: partyOf([ME, BOB]) });
+	it('US-7-T-3 fills the teammate\'s seat', () => {
+		configureQueue({ party: partyOf([ME, BOB]) });
 		render(<LadderPage />);
 
-		expect(shownSlots()[1].textContent).toBe('B');
+		expect(filledSeats().length).toBe(2);
 	});
 
 	it('US-7-T-3 keeps the player first when a teammate created the party', () => {
 		configureQueue({ queue: '3v3', party: partyOf([BOB, ME]) });
 		render(<LadderPage />);
 
-		expect(shownSlots().map((slot) => slot.getAttribute('aria-label'))).toEqual(['You', 'Bob', 'Open seat']);
+		expect(seatNames().slice(0, 2)).toEqual(['Ada', 'Bob']);
 	});
 
 	it('US-7-T-3 shows every party member when the party is not queued', () => {
 		configureQueue({ party: partyOf([ME, BOB, CY]) });
 		render(<LadderPage />);
 
-		expect(shownSlots().length).toBe(3);
-	});
-
-	it('US-7-T-3 keeps all three circles on the page so switching team size can animate them', () => {
-		render(<LadderPage />);
-
-		expect(teamSlots().length).toBe(3);
-	});
-
-	it('US-7-T-3 moves the circles with transform and opacity transitions', () => {
-		expect(css).toMatch(/\.lb-party-slot\s*\{[^}]*transition:[^};]*transform[^};]*opacity/);
-	});
-
-	it('US-7-T-3 turns the circle transitions off with reduced motion', () => {
-		expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.lb-party-slot[^{]*\{[^}]*transition:\s*none/);
-	});
-
-	it('US-7-T-3 labels the team circles for each member of the party', () => {
-		configureQueue({ queue: '3v3', party: partyOf([ME, BOB, CY]) });
-		render(<LadderPage />);
-
-		expect(within(screen.getByRole('group', { name: 'Your team' })).getByLabelText('Cy')).toBeTruthy();
+		expect(seatNames()).toEqual(['Ada', 'Bob', 'Cy']);
 	});
 });
 
 describe('US-7-T-3 one member queues the party (criterion 9)', () => {
-	it('US-7-T-3 disables the join buttons while a teammate has the party queued', () => {
+	it('US-7-T-3 shows no PLAY button while a teammate has the party queued', () => {
 		configureQueue({ queue: '3v3', party: partyOf([ME, BOB], 'u2') });
 		render(<LadderPage />);
 
-		expect(joinButton('2v2').disabled).toBe(true);
+		expect(screen.queryByRole('button', { name: 'PLAY' })).toBeNull();
 	});
 
-	it('US-7-T-3 keeps the join buttons enabled for the member who queued the party', () => {
-		configureQueue({ queue: '3v3', party: partyOf([ME, BOB], 'u1') });
+	it('US-7-T-3 shows the party\'s queue to the teammate who didn\'t queue it', () => {
+		configureQueue({ queue: '3v3', party: partyOf([ME, BOB], 'u2') });
 		render(<LadderPage />);
 
-		expect(joinButton('2v2').disabled).toBe(false);
+		expect((screen.getByRole('button', { name: 'Team size 3v3' }) as HTMLButtonElement).disabled).toBe(true);
 	});
 });
 
 describe('US-7-T-3 party size limits the queues (criterion 13)', () => {
-	it.each(['1v1', '2v2'] as QueueMode[])('US-7-T-3 disables Join %s for a party of 3', (mode) => {
+	it('US-7-T-3 moves a party of 3 up to the 3v3 queue', () => {
 		configureQueue({ party: partyOf([ME, BOB, CY]) });
 		render(<LadderPage />);
 
-		expect(joinButton(mode).disabled).toBe(true);
+		expect(screen.getByRole('button', { name: 'Team size 3v3' })).toBeTruthy();
 	});
 
-	it('US-7-T-3 keeps Join 3v3 enabled for a party of 3', () => {
+	it.each(['1v1', '2v2'] as QueueMode[])('US-7-T-3 keeps a party of 3 out of %s when it is picked', async (mode) => {
 		configureQueue({ party: partyOf([ME, BOB, CY]) });
 		render(<LadderPage />);
+		await pickSize(mode);
 
-		expect(joinButton('3v3').disabled).toBe(false);
+		expect(screen.getByRole('button', { name: 'Team size 3v3' })).toBeTruthy();
 	});
 
-	it('US-7-T-3 disables Join 1v1 for a party of 2', () => {
+	it('US-7-T-3 keeps a party of 2 out of 1v1 when it is picked', async () => {
+		configureQueue({ party: partyOf([ME, BOB]) });
+		render(<LadderPage />);
+		await pickSize('1v1');
+
+		expect(screen.getByRole('button', { name: 'Team size 2v2' })).toBeTruthy();
+	});
+
+	it('US-7-T-3 queues a party of 3 for 3v3 on PLAY', async () => {
+		configureQueue({ party: partyOf([ME, BOB, CY]) });
+		render(<LadderPage />);
+		await userEvent.click(playButton());
+
+		expect(ladderMocks.emit).toHaveBeenCalledWith('queue:join', '3v3');
+	});
+
+	it('US-7-T-3 lets a party of 2 press PLAY for 2v2', () => {
 		configureQueue({ party: partyOf([ME, BOB]) });
 		render(<LadderPage />);
 
-		expect(joinButton('1v1').disabled).toBe(true);
-	});
-
-	it('US-7-T-3 keeps Join 2v2 enabled for a party of 2', () => {
-		configureQueue({ party: partyOf([ME, BOB]) });
-		render(<LadderPage />);
-
-		expect(joinButton('2v2').disabled).toBe(false);
+		expect(playButton().disabled).toBe(false);
 	});
 });

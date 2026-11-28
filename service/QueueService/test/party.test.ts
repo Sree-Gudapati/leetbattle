@@ -315,6 +315,25 @@ describe('US-7-T-3 parties in matches (criteria 10, 11 and 12)', () => {
 		expect(gameRequests()[0].filter((player) => player.team === teamOf('p-1')).length).toBe(3);
 	});
 
+	// queue:matched also names each side (US-10-T-10). Here p-0 joined first, but
+	// the party p-1 + p-2 doesn't fit beside p-0, so it is the other team: join
+	// order alone would have named the wrong teammates.
+	it('US-7-T-3 names a party member\'s real teammates on queue:matched', async () => {
+		const [partyA, , solo2] = await partyAndSoloIn2v2();
+		const matched = nextEvent<{ yourTeam: string[] }>(partyA, 'queue:matched');
+		solo2.emit('queue:join', '2v2');
+
+		expect([...(await matched).yourTeam].sort()).toEqual(['Player p-1', 'Player p-2']);
+	});
+
+	it('US-7-T-3 names the other team as a party member\'s rivals on queue:matched', async () => {
+		const [partyA, , solo2] = await partyAndSoloIn2v2();
+		const matched = nextEvent<{ rivals: string[] }>(partyA, 'queue:matched');
+		solo2.emit('queue:join', '2v2');
+
+		expect([...(await matched).rivals].sort()).toEqual(['Player p-0', 'Player p-3']);
+	});
+
 	it('US-7-T-3 sends every party member the same gameId', async () => {
 		const [partyA, partyB, solo2] = await partyAndSoloIn2v2();
 		const matched = [partyA, partyB].map((member) => nextEvent<{ gameId: string }>(member, 'queue:matched'));
