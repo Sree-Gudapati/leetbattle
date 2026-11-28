@@ -141,9 +141,11 @@ const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:outline-offset
 
 // One team's seats down the side of the page. It slides in only while the
 // player is queued (and is hidden from screen readers otherwise).
-function TeamColumn({ side, label, size, filled, names, own, searching, entered }: {
+// `action` sits right after the label (the player's Invite friends, US-7-T-3).
+function TeamColumn({ side, label, size, filled, names, own, searching, entered, action }: {
 	side: 'mine' | 'rivals';
 	label: string;
+	action?: ReactNode;
 	size: number;
 	filled: number;
 	names?: string[];
@@ -159,8 +161,11 @@ function TeamColumn({ side, label, size, filled, names, own, searching, entered 
 			data-shown={entered}
 			className={`lb-lad-side pointer-events-none absolute top-0 flex w-[clamp(220px,calc(50vw-50%-48px-8vw),300px)] flex-col gap-3 max-xl:hidden ${mine ? 'right-[calc(100%+48px)]' : 'left-[calc(100%+48px)]'}`}
 		>
-			<span className="absolute inset-x-0 bottom-full mb-3 flex items-baseline justify-between text-[13px] leading-none font-semibold tracking-[0.1em] text-muted">
-				{label.toUpperCase()}
+			<span className="absolute inset-x-0 bottom-full mb-3 flex items-center justify-between text-[13px] leading-none font-semibold tracking-[0.1em] text-muted">
+				<span className="flex items-center gap-2.5">
+					{label.toUpperCase()}
+					{action}
+				</span>
 				<b data-testid={mine ? 'your-team-count' : 'rivals-count'} className="text-[15px] font-bold tracking-[0.05em] text-ink tabular-nums">{`${filled} / ${size}`}</b>
 			</span>
 			{Array.from({ length: size }, (_, seat) => {
@@ -189,9 +194,9 @@ function TeamColumn({ side, label, size, filled, names, own, searching, entered 
 	);
 }
 
-// The square buttons beside WAITING (Leave, and Invite friends in 2v2 and 3v3):
-// one class list, so they always have the same shape.
-const SQUARE_BUTTON = `${FOCUS} lb-press flex size-[72px] flex-col items-center justify-center gap-1 rounded-[14px] border border-line bg-surface text-[11px] font-semibold text-ink hover:enabled:bg-raised active:enabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40`;
+// US-7-T-3: Invite friends, beside the YOUR TEAM label. A short rectangle to fit
+// that row; the column ignores the mouse, so the button takes clicks back.
+const INVITE_BUTTON = `${FOCUS} lb-press pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[11px] font-semibold tracking-[0.04em] text-ink hover:enabled:bg-raised active:enabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40`;
 const DIALOG_BUTTON = `${FOCUS} lb-press inline-flex h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed`;
 const DIALOG_OUTLINE = `${DIALOG_BUTTON} border border-line text-ink hover:bg-raised`;
 
@@ -327,6 +332,15 @@ function Ladder() {
 	const myTeamNames = matched?.yourTeam ?? (teammates.length > 0 && you ? [you, ...teammates.map((member) => member.displayName)] : undefined);
 	const rivalsFilled = Math.max(waiting - team, 0);
 
+	// US-7-T-3: only the 2v2 and 3v3 queues have room for friends. It shows for
+	// the picked team size by default, not only once PLAY is pressed.
+	const inviteButton = TEAM[shownSize] > 1 ? (
+		<button type="button" aria-label="Invite friends" onClick={openInvite} disabled={Boolean(matched)} className={INVITE_BUTTON}>
+			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M19 8v6M16 11h6" /></svg>
+			Invite
+		</button>
+	) : undefined;
+
 	return (
 		<div className="relative flex flex-1 flex-col overflow-hidden">
 			<HomeTopBar />
@@ -357,7 +371,7 @@ function Ladder() {
 				</div>
 				{/* The team columns hang off the rank card: the first seat lines up with its top. */}
 				<div className="relative">
-					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={myTeamNames} own={you} searching={busy} entered={entered} />
+					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={myTeamNames} own={you} searching={busy} entered={entered} action={inviteButton} />
 					<TeamColumn side="rivals" label="Rivals" size={team} filled={rivalsFilled} names={matched?.rivals} searching={busy} entered={entered} />
 					<section aria-label="Rank" className="relative flex flex-col items-center gap-5 rounded-[20px] bg-surface p-7">
 						{['top-0 left-0 border-t-2 border-l-2 rounded-tl-[20px]', 'top-0 right-0 border-t-2 border-r-2 rounded-tr-[20px]', 'bottom-0 left-0 border-b-2 border-l-2 rounded-bl-[20px]', 'right-0 bottom-0 border-r-2 border-b-2 rounded-br-[20px]'].map((corner) => (
@@ -381,7 +395,7 @@ function Ladder() {
 					</div>
 				</div>
 				{busy ? (
-					<div className={`lb-enter grid gap-2.5 ${waitingIn && TEAM[waitingIn] > 1 ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'}`}>
+					<div className="lb-enter grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
 						<div
 							role="status"
 							className={`flex h-[72px] items-center justify-center gap-3 rounded-[14px] border-2 border-transparent text-lg font-extrabold tracking-[0.12em] [--lb-fill:var(--lb-surface)] [--lb-glint:var(--lb-primary)] ${matched ? 'lb-nod bg-primary text-on-primary' : 'lb-trace lb-lad-trace text-ink'}`}
@@ -393,19 +407,12 @@ function Ladder() {
 								</>
 							)}
 						</div>
-						{/* US-7-T-3: only the 2v2 and 3v3 queues have room for friends. */}
-						{waitingIn && TEAM[waitingIn] > 1 && (
-							<button type="button" aria-label="Invite friends" onClick={openInvite} disabled={Boolean(matched)} className={SQUARE_BUTTON}>
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M19 8v6M16 11h6" /></svg>
-								Invite
-							</button>
-						)}
 						<button
 							type="button"
 							aria-label="Leave"
 							onClick={() => socket?.emit('queue:leave')}
 							disabled={Boolean(matched)}
-							className={SQUARE_BUTTON}
+							className={`${FOCUS} lb-press flex size-[72px] flex-col items-center justify-center gap-1 rounded-[14px] border border-line bg-surface text-[11px] font-semibold text-ink hover:enabled:bg-raised active:enabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40`}
 						>
 							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 							Leave

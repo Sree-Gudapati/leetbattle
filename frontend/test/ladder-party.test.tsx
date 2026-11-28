@@ -1,7 +1,7 @@
 // US-7-T-3: Ladder parties: Ladder page (app/ladder/page.tsx)
 // Acceptance criteria covered:
-//   1. A player waiting in the 2v2 or 3v3 queue sees an invite button with the
-//      same shape as the Leave queue button.
+//   1. A player who has picked the 2v2 or 3v3 queue (before or after pressing
+//      PLAY) sees a rectangular invite button next to the YOUR TEAM label.
 //   2. A player in the 1v1 queue does not see the invite button.
 //   3. Clicking the invite button opens a popup with an invite link.
 //   4. A signed-in player who opens the invite link sees a prompt asking if they
@@ -19,7 +19,7 @@
 // The queue socket context is mocked; `emit` records what the page sends, so
 // nothing here talks to QueueService. The signed-in player is fakeUser (u1, Ada).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeUser } from './helpers';
 
@@ -106,13 +106,47 @@ describe('US-7-T-3 invite button (criteria 1 and 2)', () => {
 		expect(screen.getByRole('button', { name: 'Invite friends' })).toBeTruthy();
 	});
 
-	it('US-7-T-3 gives the invite button the same shape as the Leave button', () => {
+	// The button lives in the header above the player's team seats, beside the
+	// YOUR TEAM label (it used to sit beside Leave, under the rank card).
+	it('US-7-T-3 puts the invite button next to the YOUR TEAM label', () => {
 		configureQueue({ queue: '2v2' });
 		render(<LadderPage />);
 		const invite = screen.getByRole('button', { name: 'Invite friends' });
-		const leave = screen.getByRole('button', { name: 'Leave' });
 
-		expect(invite.className).toBe(leave.className);
+		expect(invite.parentElement?.textContent).toContain('YOUR TEAM');
+	});
+
+	it('US-7-T-3 no longer puts the invite button beside Leave', () => {
+		configureQueue({ queue: '2v2' });
+		render(<LadderPage />);
+		const leaveRow = screen.getByRole('button', { name: 'Leave' }).parentElement as HTMLElement;
+
+		expect(within(leaveRow).queryByRole('button', { name: 'Invite friends' })).toBeNull();
+	});
+
+	// A rectangle to fit the label's row: a short fixed height, not Leave's
+	// 72px square.
+	it('US-7-T-3 makes the invite button a rectangle, not the square Leave button', () => {
+		configureQueue({ queue: '2v2' });
+		render(<LadderPage />);
+
+		expect(screen.getByRole('button', { name: 'Invite friends' }).className).not.toContain('size-[72px]');
+	});
+
+	it('US-7-T-3 gives the invite button a short fixed height for the label row', () => {
+		configureQueue({ queue: '2v2' });
+		render(<LadderPage />);
+
+		expect(screen.getByRole('button', { name: 'Invite friends' }).className).toMatch(/\bh-7\b/);
+	});
+
+	// The team column ignores the mouse (pointer-events-none), so the button
+	// has to take clicks back for itself.
+	it('US-7-T-3 keeps the invite button clickable inside the team column', () => {
+		configureQueue({ queue: '2v2' });
+		render(<LadderPage />);
+
+		expect(screen.getByRole('button', { name: 'Invite friends' }).className).toContain('pointer-events-auto');
 	});
 
 	it('US-7-T-3 does not show the invite button while waiting in the 1v1 queue', () => {
@@ -122,10 +156,33 @@ describe('US-7-T-3 invite button (criteria 1 and 2)', () => {
 		expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
 	});
 
-	it('US-7-T-3 does not show the invite button when the player is not in a queue', () => {
+	// The button shows by default, not only once PLAY is pressed: the Ladder
+	// opens on 2v2, so it is there before the player queues.
+	it('US-7-T-3 shows the invite button before the player presses PLAY', () => {
 		render(<LadderPage />);
 
+		expect(screen.getByRole('button', { name: 'Invite friends' })).toBeTruthy();
+	});
+
+	it('US-7-T-3 shows the invite button before PLAY once 3v3 is picked', async () => {
+		render(<LadderPage />);
+		await pickSize('3v3');
+
+		expect(screen.getByRole('button', { name: 'Invite friends' })).toBeTruthy();
+	});
+
+	it('US-7-T-3 hides the invite button before PLAY once 1v1 is picked', async () => {
+		render(<LadderPage />);
+		await pickSize('1v1');
+
 		expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
+	});
+
+	it('US-7-T-3 opens the invite popup before the player presses PLAY', async () => {
+		render(<LadderPage />);
+		await userEvent.click(screen.getByRole('button', { name: 'Invite friends' }));
+
+		expect(screen.getByRole('dialog', { name: 'Invite friends' })).toBeTruthy();
 	});
 });
 
