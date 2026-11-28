@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import RequireAuth from '../login/protected';
 import { useAuth } from '../login/context';
 import HomeTopBar from '../_home/components/topbar';
+import { markLadderGame } from '../_shared/ladder-games';
 import { useQueueSocket } from './socket-context';
 import type { PartyMember, QueueMode } from './socket-context';
 
@@ -58,7 +59,11 @@ function MatchCountdown({ gameId }: { gameId: string }) {
 	// The game opens on a timer set once, so a slow render never delays it.
 	useEffect(() => {
 		const tick = setInterval(() => setLeft((current) => current - 1), 1000);
-		const open = setTimeout(() => router.push(`/game/${gameId}`), COUNTDOWN_SECONDS * 1000);
+		const open = setTimeout(() => {
+			// So the result screen sends the player back to the Ladder.
+			markLadderGame(gameId);
+			router.push(`/game/${gameId}`);
+		}, COUNTDOWN_SECONDS * 1000);
 		return () => {
 			clearInterval(tick);
 			clearTimeout(open);

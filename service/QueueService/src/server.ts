@@ -13,6 +13,8 @@ const MODES = Object.keys(TEAM_SIZE) as QueueMode[];
 const GAME_START_TIMEOUT_MS = 5_000;
 // The biggest team any queue has, so the biggest party.
 const MAX_PARTY_SIZE = 3;
+// How long a party keeps a member who left the Ladder for their match.
+const PARTY_HOLD_MS = 30 * 60_000;
 
 interface QueuedPlayer {
 	userId: string;
@@ -34,6 +36,7 @@ interface Party {
 interface ServiceOptions {
 	origins?: string[];
 	gameServiceUrl?: string;
+	partyHoldMs?: number;
 }
 
 const isQueueMode = (value: unknown): value is QueueMode => typeof value === 'string' && value in TEAM_SIZE;
@@ -44,6 +47,7 @@ export function createQueueService(options: ServiceOptions = {}) {
 		.map((origin) => origin.trim())
 		.filter(Boolean);
 	const gameServiceUrl = options.gameServiceUrl ?? process.env.GAME_SERVICE_URL ?? 'http://localhost:4004';
+	const partyHoldMs = options.partyHoldMs ?? PARTY_HOLD_MS;
 
 	const httpServer = createServer((request, response) => {
 		if (request.url === '/health') {
@@ -65,6 +69,9 @@ export function createQueueService(options: ServiceOptions = {}) {
 	const parties = new Map<string, Party>();
 	const partyOf = new Map<string, Party>();
 	const socketsByUserId = new Map<string, Socket>();
+	// Party members whose match was just made. Leaving the Ladder for the game
+	// keeps them in their party until the timer runs out or they come back.
+	const held = new Map<string, ReturnType<typeof setTimeout>>();
 	// One lock per queue: match attempts for a queue run one after another, so
 	// two attempts can never take the same players. Queues don't wait on each other.
 	const locks: Record<QueueMode, Promise<void>> = { '1v1': Promise.resolve(), '2v2': Promise.resolve(), '3v3': Promise.resolve() };
@@ -131,6 +138,29 @@ export function createQueueService(options: ServiceOptions = {}) {
 		socketsByUserId.get(userId)?.emit('party:state', null);
 	};
 
+	const release = (userId: string) => {
+		clearTimeout(held.get(userId));
+		held.delete(userId);
+	};
+	const hold = (userId: string) => {
+		release(userId);
+		held.set(userId, setTimeout(() => {
+			held.delete(userId);
+			if (socketsByUserId.has(userId) || !partyOf.has(userId)) return;
+			leaveParty(userId);
+			emitState();
+		}, partyHoldMs));
+	};
+	// Members not on the Ladder right now (still away after their match) leave
+	// the party, so they never hold it back or get matched without being there.
+	const dropAway = (userId: string) => {
+		for (const member of partyOf.get(userId)?.members ?? []) {
+			if (socketsByUserId.has(member.userId)) continue;
+			release(member.userId);
+			leaveParty(member.userId);
+		}
+	};
+
 	const startGame = async (mode: QueueMode, entries: QueueEntry[], teams: [QueueEntry[], QueueEntry[]]) => {
 		const players = entries.flatMap((entry) => entry.members);
 		try {
@@ -146,6 +176,7 @@ export function createQueueService(options: ServiceOptions = {}) {
 			const { gameId } = await response.json() as { gameId: string };
 			for (const { userId } of players) {
 				matching.delete(userId);
+				if (partyOf.has(userId)) hold(userId);
 				socketsByUserId.get(userId)?.emit('queue:matched', { gameId });
 			}
 		} catch (error) {
@@ -226,6 +257,7 @@ export function createQueueService(options: ServiceOptions = {}) {
 		const previousSocket = socketsByUserId.get(user.userId);
 		socketsByUserId.set(user.userId, socket);
 		if (previousSocket && previousSocket.id !== socket.id) previousSocket.disconnect(true);
+		release(user.userId);
 		socket.emit('queue:state', { queue: queueOf.get(user.userId) ?? null, counts: counts() });
 		const currentParty = partyOf.get(user.userId);
 		if (currentParty) emitParty(currentParty);
@@ -237,6 +269,7 @@ export function createQueueService(options: ServiceOptions = {}) {
 				queueError(socket, 'invalid-queue', 'Choose the 1v1, 2v2 or 3v3 queue.');
 				return;
 			}
+			dropAway(user.userId);
 			const unit = unitOf(user);
 			if (unit.length > TEAM_SIZE[mode]) {
 				queueError(socket, 'party-too-large', `Your party is too big for the ${mode} queue.`);
@@ -312,6 +345,8 @@ export function createQueueService(options: ServiceOptions = {}) {
 		socket.on('disconnect', () => {
 			if (socketsByUserId.get(user.userId)?.id !== socket.id) return;
 			socketsByUserId.delete(user.userId);
+			// Off to their match: the party keeps them for when they come back.
+			if (held.has(user.userId)) return;
 			if (partyOf.has(user.userId)) leaveParty(user.userId);
 			else removeEntry(user);
 			emitState();
@@ -322,6 +357,7 @@ export function createQueueService(options: ServiceOptions = {}) {
 		httpServer,
 		io,
 		close: () => new Promise<void>((resolve) => {
+			for (const userId of [...held.keys()]) release(userId);
 			io.close(() => resolve());
 		}),
 	};

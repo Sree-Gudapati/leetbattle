@@ -44,81 +44,47 @@ import {
 	requestedUrls,
 	settle,
 } from './helpers';
-import type { GamePlayer, QueueMode } from './helpers';
+import type { QueueMode } from './helpers';
+import { createParty, formParty, joinParty, latestPartySize, nextError, nextParty, queueParty, sameTeam, teamOf } from './party-helpers';
 
-interface PartyMember {
-	userId: string;
-	displayName: string;
+// A party of 2 (p-0 leads, p-1) queued in 2v2. Resolves with [leader, friend].
+async function queuedPairIn2v2(): Promise<Socket[]> {
+	const [leader, friend] = await connectPlayers('p', 2);
+	await formParty([leader, friend]);
+	await queueParty(leader, [leader, friend], '2v2');
+	return [leader, friend];
 }
 
-interface PartyState {
-	partyId: string;
-	members: PartyMember[];
-	queuedBy: string | null;
+// p-0 waits alone in 2v2, then the party p-1 + p-2 queues. One more join from
+// p-3 fills the match. Resolves with [partyA, partyB, solo2 (p-3)].
+async function partyAndSoloIn2v2(): Promise<Socket[]> {
+	const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
+	await formParty([partyA, partyB]);
+	await joinQueue(solo1, '2v2');
+	await queueParty(partyA, [partyA, partyB], '2v2');
+	return [partyA, partyB, solo2];
 }
 
-// Waits for the next `party:state` that passes `predicate`.
-function nextParty(socket: Socket, predicate: (_party: PartyState | null) => boolean = () => true): Promise<PartyState | null> {
-	return new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => {
-			socket.off('party:state', onParty);
-			reject(new Error('Timed out waiting for the expected party state'));
-		}, 2_000);
-		const onParty = (party: PartyState | null) => {
-			if (!predicate(party)) return;
-			clearTimeout(timeout);
-			socket.off('party:state', onParty);
-			resolve(party);
-		};
-		socket.on('party:state', onParty);
-	});
+// Like partyAndSoloIn2v2, but GameService fails the match p-3 fills.
+// Resolves with p-2 and the queue:error it is sent.
+async function failPartyMatch(): Promise<{ partyB: Socket; error: Promise<string> }> {
+	gameServiceFetch.mockResolvedValueOnce(gameServiceResponse(500, { error: 'down' }));
+	const [, partyB, solo2] = await partyAndSoloIn2v2();
+	const error = nextError(partyB);
+	solo2.emit('queue:join', '2v2');
+	return { partyB, error };
 }
 
-// The size of the last party each client was told about.
-const partySizes = new WeakMap<Socket, number>();
-function latestPartySize(socket: Socket): number | undefined {
-	return partySizes.get(socket);
-}
-
-async function createParty(leader: Socket): Promise<PartyState> {
-	leader.on('party:state', (party: PartyState | null) => partySizes.set(leader, party?.members.length ?? 0));
-	const created = nextParty(leader, (party) => party !== null);
-	leader.emit('party:create');
-	return (await created) as PartyState;
-}
-
-// Joins `party` and waits until the joiner sees themselves in it.
-async function joinParty(member: Socket, party: PartyState, size: number): Promise<PartyState> {
-	const joined = nextParty(member, (state) => state?.partyId === party.partyId && state.members.length === size);
-	member.emit('party:join', party.partyId);
-	return (await joined) as PartyState;
-}
-
-// A party made of every socket in `players`, the first one creating it.
-async function formParty(players: Socket[]): Promise<PartyState> {
-	let party = await createParty(players[0]);
-	for (const [index, member] of players.slice(1).entries()) party = await joinParty(member, party, index + 2);
-	return party;
-}
-
-function nextError(socket: Socket): Promise<string> {
-	return nextEvent<{ code: string }>(socket, 'queue:error').then(({ code }) => code);
-}
-
-// The team each user was put on in the first game request.
-function teamOf(userId: string, request: GamePlayer[] = gameRequests()[0]): string | undefined {
-	return request.find((player) => player.userId === userId)?.team;
-}
-
-function sameTeam(userIdsInParty: string[], request: GamePlayer[] = gameRequests()[0]): boolean {
-	return new Set(userIdsInParty.map((userId) => teamOf(userId, request))).size === 1 && teamOf(userIdsInParty[0], request) !== undefined;
-}
-
-// Every party member waits until the party shows as queued in `mode`.
-async function queueParty(starter: Socket, members: Socket[], mode: QueueMode): Promise<void> {
-	const queued = members.map((member) => nextState(member, (state) => state.queue === mode));
-	starter.emit('queue:join', mode);
-	await Promise.all(queued);
+// A full 3v3 match: p-0 alone, then the party p-1 + p-2, then p-3, p-4 and p-5 alone.
+async function matchPairIn3v3(): Promise<void> {
+	const players = await connectPlayers('p', 6);
+	await formParty(players.slice(1, 3));
+	await joinQueue(players[0], '3v3');
+	await queueParty(players[1], players.slice(1, 3), '3v3');
+	await joinInOrder(players.slice(3, 5), '3v3');
+	const matched = nextEvent(players[5], 'queue:matched');
+	players[5].emit('queue:join', '3v3');
+	await matched;
 }
 
 describe('US-7-T-3 creating and joining a party (criteria 4 and 7)', () => {
@@ -234,9 +200,7 @@ describe('US-7-T-3 queueing as a party (criterion 9)', () => {
 	});
 
 	it('US-7-T-3 rejects a queue join from another member while the party is queued with party-queued', async () => {
-		const [leader, friend] = await connectPlayers('p', 2);
-		await formParty([leader, friend]);
-		await queueParty(leader, [leader, friend], '2v2');
+		const [, friend] = await queuedPairIn2v2();
 		const error = nextError(friend);
 		friend.emit('queue:join', '3v3');
 
@@ -244,9 +208,7 @@ describe('US-7-T-3 queueing as a party (criterion 9)', () => {
 	});
 
 	it('US-7-T-3 keeps the party in its queue when another member tries to switch', async () => {
-		const [leader, friend] = await connectPlayers('p', 2);
-		await formParty([leader, friend]);
-		await queueParty(leader, [leader, friend], '2v2');
+		const [leader, friend] = await queuedPairIn2v2();
 		const error = nextError(friend);
 		friend.emit('queue:join', '3v3');
 		await error;
@@ -255,9 +217,7 @@ describe('US-7-T-3 queueing as a party (criterion 9)', () => {
 	});
 
 	it('US-7-T-3 takes the whole party out of the queue when one member leaves it', async () => {
-		const [leader, friend] = await connectPlayers('p', 2);
-		await formParty([leader, friend]);
-		await queueParty(leader, [leader, friend], '2v2');
+		const [leader, friend] = await queuedPairIn2v2();
 		const friendOut = nextState(friend, (state) => state.queue === null);
 		leader.emit('queue:leave');
 
@@ -312,10 +272,7 @@ describe('US-7-T-3 parties that are too big for a queue (criterion 13)', () => {
 
 describe('US-7-T-3 parties in matches (criteria 10, 11 and 12)', () => {
 	it('US-7-T-3 puts a party of 2 in the 2v2 queue on the same team', async () => {
-		const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
-		await formParty([partyA, partyB]);
-		await joinQueue(solo1, '2v2');
-		await queueParty(partyA, [partyA, partyB], '2v2');
+		const [, , solo2] = await partyAndSoloIn2v2();
 		const matched = nextEvent(solo2, 'queue:matched');
 		solo2.emit('queue:join', '2v2');
 		await matched;
@@ -347,36 +304,19 @@ describe('US-7-T-3 parties in matches (criteria 10, 11 and 12)', () => {
 	});
 
 	it('US-7-T-3 puts a party of 2 in the 3v3 queue on the same team', async () => {
-		const players = await connectPlayers('p', 6);
-		await formParty(players.slice(1, 3));
-		await joinQueue(players[0], '3v3');
-		await queueParty(players[1], players.slice(1, 3), '3v3');
-		await joinInOrder(players.slice(3, 5), '3v3');
-		const matched = nextEvent(players[5], 'queue:matched');
-		players[5].emit('queue:join', '3v3');
-		await matched;
+		await matchPairIn3v3();
 
 		expect(sameTeam(['p-1', 'p-2'])).toBe(true);
 	});
 
 	it('US-7-T-3 fills the team of a party of 2 in the 3v3 queue with one more player', async () => {
-		const players = await connectPlayers('p', 6);
-		await formParty(players.slice(1, 3));
-		await joinQueue(players[0], '3v3');
-		await queueParty(players[1], players.slice(1, 3), '3v3');
-		await joinInOrder(players.slice(3, 5), '3v3');
-		const matched = nextEvent(players[5], 'queue:matched');
-		players[5].emit('queue:join', '3v3');
-		await matched;
+		await matchPairIn3v3();
 
 		expect(gameRequests()[0].filter((player) => player.team === teamOf('p-1')).length).toBe(3);
 	});
 
 	it('US-7-T-3 sends every party member the same gameId', async () => {
-		const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
-		await formParty([partyA, partyB]);
-		await joinQueue(solo1, '2v2');
-		await queueParty(partyA, [partyA, partyB], '2v2');
+		const [partyA, partyB, solo2] = await partyAndSoloIn2v2();
 		const matched = [partyA, partyB].map((member) => nextEvent<{ gameId: string }>(member, 'queue:matched'));
 		solo2.emit('queue:join', '2v2');
 
@@ -411,10 +351,7 @@ describe('US-7-T-3 parties joining at the same time (criterion 14)', () => {
 
 describe('US-7-T-3 GameService and LobbyService (criteria 15 and 16)', () => {
 	it('US-7-T-3 only calls GameService /game when a party match starts', async () => {
-		const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
-		await formParty([partyA, partyB]);
-		await joinQueue(solo1, '2v2');
-		await queueParty(partyA, [partyA, partyB], '2v2');
+		const [, , solo2] = await partyAndSoloIn2v2();
 		const matched = nextEvent(solo2, 'queue:matched');
 		solo2.emit('queue:join', '2v2');
 		await matched;
@@ -423,25 +360,13 @@ describe('US-7-T-3 GameService and LobbyService (criteria 15 and 16)', () => {
 	});
 
 	it('US-7-T-3 sends game-start-failed to party members when GameService fails', async () => {
-		gameServiceFetch.mockResolvedValueOnce(gameServiceResponse(500, { error: 'down' }));
-		const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
-		await formParty([partyA, partyB]);
-		await joinQueue(solo1, '2v2');
-		await queueParty(partyA, [partyA, partyB], '2v2');
-		const error = nextError(partyB);
-		solo2.emit('queue:join', '2v2');
+		const { error } = await failPartyMatch();
 
 		expect(await error).toBe('game-start-failed');
 	});
 
 	it('US-7-T-3 keeps the party queued after GameService fails', async () => {
-		gameServiceFetch.mockResolvedValueOnce(gameServiceResponse(500, { error: 'down' }));
-		const [solo1, partyA, partyB, solo2] = await connectPlayers('p', 4);
-		await formParty([partyA, partyB]);
-		await joinQueue(solo1, '2v2');
-		await queueParty(partyA, [partyA, partyB], '2v2');
-		const error = nextError(partyB);
-		solo2.emit('queue:join', '2v2');
+		const { partyB, error } = await failPartyMatch();
 		await error;
 		await settle();
 

@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { TeamId } from '../../lobby/socket-context';
 import type { GamePlayer, GameResult, PoolProblem } from '../socket-context';
@@ -19,6 +21,9 @@ const COUNT_FOR_MS = 1100;
 const CROWNS_AT = 2.95;
 const BREAKDOWN_AT = 3.05;
 const BUTTONS_AT = 3.25;
+
+// US-7-T-3: a ladder game's result shows this long, then the Ladder opens.
+const BACK_TO_LADDER_SECONDS = 8;
 
 const BUTTON = 'lb-press inline-flex min-h-11 items-center rounded-lg px-5 text-sm font-semibold';
 
@@ -89,11 +94,29 @@ function Breakdown({ teams, pool, solved }: { teams: ShownTeam[]; pool: PoolProb
 	);
 }
 
+// Counts down on a ladder game's result, then sends the player to the Ladder.
+// Its own component, so a lobby result never needs the router.
+function BackToLadder() {
+	const router = useRouter();
+	const [left, setLeft] = useState(BACK_TO_LADDER_SECONDS);
+	useEffect(() => {
+		const tick = setInterval(() => setLeft((current) => Math.max(1, current - 1)), 1000);
+		const back = setTimeout(() => router.push('/ladder'), BACK_TO_LADDER_SECONDS * 1000);
+		return () => {
+			clearInterval(tick);
+			clearTimeout(back);
+		};
+	}, [router]);
+	return <p role="status" className="m-0 inline-flex min-h-11 items-center text-sm text-muted">Back to the Ladder in {left}…</p>;
+}
+
 // The end of the match. myTeam is the viewer's team (undefined when they
 // aren't one of the players), so a draw or an onlooker gets neither Victory!
 // nor Defeat, just who won.
-export default function ResultScreen({ result, myTeam, scores, players, pool, solved }: {
+// A ladder game (`ladder`) has no Play again: the player goes back to the Ladder.
+export default function ResultScreen({ result, myTeam, scores, players, pool, solved, ladder = false }: {
 	result: GameResult;
+	ladder?: boolean;
 	myTeam?: TeamId;
 	scores: Record<TeamId, number>;
 	players: GamePlayer[];
@@ -132,7 +155,9 @@ export default function ResultScreen({ result, myTeam, scores, players, pool, so
 			<Breakdown teams={teams} pool={pool} solved={solved} />
 
 			<div className="lb-result-rise flex flex-wrap justify-center gap-3" style={{ '--d': `${BUTTONS_AT}s` } as CSSProperties}>
-				<Link href="/lobby" className={`${BUTTON} bg-primary text-on-primary`}>Play again</Link>
+				{ladder
+					? <BackToLadder />
+					: <Link href="/lobby" className={`${BUTTON} bg-primary text-on-primary`}>Play again</Link>}
 				<Link href="/" className={`${BUTTON} border border-line text-ink hover:bg-raised`}>Home</Link>
 			</div>
 		</main>

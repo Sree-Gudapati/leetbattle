@@ -84,6 +84,14 @@ export function QueueSocketProvider({ children }: { children: ReactNode }) {
 		queueSocket.on('queue:error', (queueError: QueueError) => setError(queueError));
 		socketRef.current = queueSocket;
 		setSocket(queueSocket);
+		// Next.js keeps the Ladder alive (hidden) while the player is in their
+		// match, state and all. A new connection starts clean, so coming back
+		// never shows the old match; QueueService sends the current state.
+		setConnected(false);
+		setQueue(null);
+		setParty(null);
+		setMatched(null);
+		setError(null);
 		queueSocket.connect();
 		return queueSocket;
 	}, [user]);
