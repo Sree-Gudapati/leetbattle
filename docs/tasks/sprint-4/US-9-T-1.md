@@ -12,6 +12,37 @@ estimate_hours: 6
 Serves US-9 Multiple Lobbies. LobbyService currently runs one hardcoded lobby. A single `LobbyState`, a room named `lobby:main`, and `lobby_members` rows that never say which lobby they belong to. In this PR, a player will be able to create a lobby and share a code to allow others to join that lobby. That lobby keeps its own seats, teams, ready states and countdown. Hosting makes the host explicit instead of inferring it from join order. Out of scope changes are the Join with Code screen, its validation and its share links (task 2). Public lobbies and the lobby list (task 3). A lobby that lasts past one match. QueueService, auth and the match itself are untouched. GameService gains one field on an existing response and nothing else.
 
 
+## Files Touched
+- New:
+  - `frontend/app/lobby/[code]/page.tsx`
+  - `frontend/app/lobby/host-lobby.ts`
+  - `frontend/app/lobby/lobby-room.tsx`
+  - `frontend/test/host-lobby-pseudo.md`
+  - `frontend/test/host-lobby.test.tsx`
+  - `frontend/test/host-lobby-room.test.tsx`
+  - `frontend/test/host-lobby-socket.test.tsx`
+  - `service/GameService/test/host-lobby-pseudo.md`
+  - `service/LobbyService/test/helpers.ts`
+  - `service/LobbyService/test/host-lobby-pseudo.md`
+  - `service/LobbyService/test/host-lobby.test.ts`
+- Updated:
+  - `frontend/app/_home/components/home-actions.tsx`
+  - `frontend/app/lobby/page.tsx`
+  - `frontend/app/lobby/socket-context.tsx`
+  - `frontend/test/lobby-arena.test.tsx`
+  - `frontend/test/lobby-slider.test.tsx`
+  - `frontend/test/lobby.test.tsx`
+  - `frontend/test/match-screens-polish.test.tsx`
+  - `service/GameService/src/server.ts`
+  - `service/GameService/src/service.ts`
+  - `service/GameService/test/service.test.ts`
+  - `service/LobbyService/scripts/dev-bots.ts`
+  - `service/LobbyService/sql/schema.sql`
+  - `service/LobbyService/src/lobby-state.ts`
+  - `service/LobbyService/src/postgres-lobby-store.ts`
+  - `service/LobbyService/src/server.ts`
+  - `service/LobbyService/test/server.test.ts`
+
 ## Specs
 
 ### Drawing the code
