@@ -21,6 +21,10 @@
  //  - When every player in one lobby readies up, the second lobby's ready count should still be 0
  //  - When the host of one lobby changes its team size, the second lobby's team size should be unchanged
 
+ // Two lobbies count their seats and teams separately in the database (AC 4)
+ //  - With 6 members already in one lobby, the store should still seat a player in a second lobby
+ //  - With Team 1 full in one lobby, a player in a second lobby should still be able to join Team 1 in a separate lobby.
+
  // A closed lobby's code stops resolving and can be drawn again (AC 5)
  //  - Connecting to the URL of a lobby whose last member left and the grace period has ended should be refused as unknown-lobby
  //  - When the code generator returns the code a closed lobby used to hold, hosting should answer with that code

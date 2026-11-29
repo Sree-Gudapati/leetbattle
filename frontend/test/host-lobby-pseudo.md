@@ -2,6 +2,9 @@
 
  // The home screen has a Host Lobby button
  //  - The home screen should show a Host Lobby button, separate from the existing Lobby button (create a new button, do not repurpose the existing one)
+ //  - Host Lobby should sit in the home menu after Ladder and before Settings
+ //  - Hovering Host Lobby should select it like the other options
+ //  - Arrow down from Ladder should select Host Lobby
 
  // Host Lobby creates the lobby and opens it
  //  - Clicking Host Lobby should send a POST to LobbyService carrying the login token
