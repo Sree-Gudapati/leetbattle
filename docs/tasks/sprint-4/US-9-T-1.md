@@ -19,33 +19,36 @@ The server runs this when a lobby is created. A client never picks a code.
 
 1. Draw four characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`. No `I`, `O`, `0` or `1`, which are easy to mix up.
 2. Insert the lobby with `ON CONFLICT (code) DO NOTHING`.
-3. No row written means the code is taken, so draw again from step 1. Checking first instead would race, with two lobbies both told the same code is free.
-4. Fail the request after a fixed number of attempts, so nothing loops forever if codes ever stop being freed.
+3. No row written means the code is taken. Start again from step 1. Checking first instead would cause a race, with two lobbies both being told that the same code is free.
+4. The request will fail after a fixed number of attempts so nothing loops forever if codes ever stop being freed.
 
-Codes are stored uppercase and compared case-insensitively, so `abcd` and `ABCD` are the same lobby.
+Codes are uppercase everywhere the server sees them. In the database, in socket URLs and in namespace names. Socket.IO treats `/lobby/abcd` and `/lobby/ABCD` as two different namespaces. The server never accepts a lowercase code. A player may still type or paste one, and the screen uppercases it before using it. If a user types `abcd` it will be uppercased to `ABCD` and lead to the same lobby.
 
 ### Hosting
 - `POST /lobby` on LobbyService creates a lobby and answers with its code.
 - The login token goes in the `Authorization: Bearer` header. The server reads who the player is from that token, never from the request body.
-- The creator is the host and the first member, counted as not connected until their socket arrives. The usual disconnect grace period still applied. If the host never ends up joining a lobby, the lobby gets closed.
+- The creator is the host and the first member. They are counted as not connected until their socket arrives. The usual disconnect grace period still applies from before. If the host never ends up joining a lobby, the lobby gets closed.
 - The lobby stores its host. Nothing reads the host off join order.
+- A player already in a lobby cannot host. `POST /lobby` refuses them with `already-in-lobby`, and the lobby they are in is unchanged.
 
 ### Connecting to a lobby
-- A socket sends the code next to the token when it connects. The host's own socket does this too.
-- The connection is refused with `unknown-lobby` when no lobby has that code, `lobby-full` when every seat is taken, `match-starting` when that lobby is starting a match, and `match-started` when its match is already running.
-- A lobby stops taking players the moment its countdown starts. A player who arrives part way through a start cannot change the roster, clear everyone's ready state and cancel a start the lobby is already committed to.
-- A refusal happens while the socket is still connecting, in the same place the token is checked. A refused player never joins the room, never gets a member row and never reaches anyone's roster, so there is nothing to undo.
+- Each lobby has its own socket URL, `/lobby/<code>`, and a socket connects to that URL with the token. The host's own socket does this too. The code travels in the URL, not in the connection payload.
+- One Socket.IO namespace per lobby, matched on four uppercase characters of the code alphabet, so a lobby's events reach only its own players.
+- The server keeps no namespace for a lobby that has nobody in it. An empty one is discarded and made again when the next player arrives. A lobby that sits empty through a match costs nothing while it waits.
+- A URL that is not four uppercase characters of the code alphabet is not a lobby URL at all, lowercase included. Socket.IO will turn it away before any of this runs. The screen checks the shape of a code before it connects, so a player sees a real answer rather than that one.
+- The connection is refused with `unknown-lobby` when no lobby has that code. With `lobby-full` when every seat is taken and the player is not already a member. With `match-started` when its countdown has begun or its match is already running.
+- A lobby stops taking players the moment its countdown starts. A player who arrives part way through a start cannot change the roster, clear everyone's ready state or cancel a start the lobby is already committed to.
+- A refusal happens while the socket is still connecting, in the same place the token is checked. A refused player never reaches the lobby, never gets a member row and never shows up on anyone's roster, so there is nothing to undo.
 - The block is held in memory from the countdown reaching zero until `PUT /game` answers, since the lobby has no match recorded for that stretch. A start that fails clears the block and the lobby takes players again.
-- A match will be checked if it is running by looking at its entry in the match db. A new column will be added to hold the lobby code. 
-- One account belongs to one lobby at a time. Connecting with a second code leaves the first.
-- Each lobby has its own room, `lobby:<code>`. A lobbies updates only reach its own players.
-- Every existing event keeps its name and acts on the connected lobby. `lobby:state` gains the code, and `lobby:ready-for-match` carries it instead of the word `main`.
+- One account belongs to one lobby at a time. Connecting to a second lobby's URL leaves the first. The socket for each player is tracked across every lobby, not inside one, so the old connection is dropped wherever it was.
+- Every existing event keeps its name and acts on the lobby whose URL the socket connected to. `lobby:state` gains the code, and `lobby:ready-for-match` carries it instead of the word `main`.
+- Each lobby owns its own state, countdown and match-start flag, which today are one set of values for the whole service.
 
 ### Closing a lobby
-- A lobby closes once no members are left or once the match has ended and 5 minutes has passed. Closing deletes it and kicks its members. Its code becomes available to later lobbies.
+- A lobby closes once no members are left or once the match has ended and 5 minutes have passed. Closing deletes it and kicks its members. Its code becomes available to later lobbies.
 - When the host leaves, the host becomes whoever has been in the lobby longest. The lobby closes if nobody is left.
-- A match starting is the exception. The lobby keeps its code and sits empty while the match runs, so a friend arriving late is told the match started rather than that their code is wrong.
-- LobbyService holds the code until the match is due to end, then closes the lobby. `PUT /game` answers with when the match ends alongside the `gameId`, so the length stays in GameService and a later game mode changes it there. A match that finishes early holds its code a little longer, which costs nothing.
+- A match starting is the exception. The lobby keeps its code and sits empty while the match runs, so a friend arriving late is told the match started rather than being told that they heir code is wrong or to ensure they dont get dropped in some other random lobby.
+- LobbyService holds the code until 5 minutes after the match is due to end, then closes the lobby. `PUT /game` answers with when the match ends alongside the `gameId`, so the length stays in GameService and a later game mode changes it there. A match that finishes early holds its code a little longer, which costs nothing.
 
 ### Database
 - A new `lobbies` table. The code as primary key, the host, the team size, when it was created, and when its match is due to end, empty until one starts. That last column is what refuses a connection with `match-started`, and what says when the lobby can close.
@@ -56,16 +59,18 @@ Codes are stored uppercase and compared case-insensitively, so `abcd` and `ABCD`
 - Altering a database that already exists is a separate PR. There the column has to arrive nullable first, because today's LobbyService inserts a member with only a user id and a name.
 
 ### Lobby screens
-- `/lobby` is an entry screen with a **Host Game** button. The lobby itself moves to `/lobby/<code>`, where task 2's code box and links will send players.
-- Host Game posts to LobbyService, then opens `/lobby/<code>`. A failed request leaves the player on `/lobby` with an error.
+- The home screen gains a **Host Lobby** button, separate from the existing **Lobby** button. Host Lobby posts to LobbyService, then opens `/lobby/<code>`. A failed request leaves the player on the home screen with an error, which says so when they are already in a lobby.
+- The existing **Lobby** button still opens `/lobby`, which willbe removed or repurposed soon. In this task `/lobby` holds no lobby and opens no socket.
+- The lobby itself moves to `/lobby/<code>`. The lobby page uppercases the code in its route and builds its socket URL from that, so `/lobby/abcd` connects to the `ABCD` lobby. The page shows the code in uppercase too. A player holds a connection only while they are on a lobby page.
 - Every member of the lobby sees its code, with a button that copies it to the clipboard.
-- Opening a lobby that no longer exists says so, with the way back to `/lobby`. So does opening one that has already started its match.
+- Opening a lobby that no longer exists says so, with the way back to the home screen. So does opening one that has already started its match.
 
 ## Requirements
 - Capacity comes from the lobby's own team size, never from counting the player list.
-- `MAX_TEAM_SIZE` stays 3.
-- Every existing lobby rule carries over unchanged, now per lobby. One-step seat join, slide to ready, ready clearing whenever the roster changes, the disconnect grace, and host-only team size.
-- The 66 existing LobbyService tests are updated to host a lobby and connect with its code. No test may assume a lobby exists before one is created.
+- The maximum allowed players per team is enforced as per the team size from the lobby. 
+- Every existing lobby rule carries over unchanged, just per lobby now.
+- The 48 existing LobbyService tests are updated to host a lobby and connect to that lobby's URL. No test may assume a lobby exists before one is created.
+- Nothing holds a socket unless it is in a lobby. A player on the home screen or `/lobby` and a player whose match has started are all connected to nothing.
 
 ## Acceptance criteria
 1. Hosting creates a lobby, puts the creator in it as host, and answers with its code.
@@ -75,7 +80,8 @@ Codes are stored uppercase and compared case-insensitively, so `abcd` and `ABCD`
 5. A closed lobby's code stops resolving, and a later lobby can draw it.
 6. When the host leaves, the host is handed to the member who has been in the lobby longest, or the lobby closes if nobody is left.
 7. A host who never connects loses the lobby once the grace runs out.
-8. Connecting with a code no lobby has is refused, as is connecting to a full one.
-9. A player connecting to a second lobby is no longer in the first.
-10. Connecting with the code of a lobby whose match has started is refused as started, not as unknown.
-11. A player connecting while a lobby counts down is refused, and the countdown runs on uninterrupted.
+8. Connecting to the URL of a code no lobby has is refused, as is connecting to a full one.
+9. A player connecting to a second lobby's URL is no longer in the first lobby.
+10. Connecting to the URL of a lobby whose match has started is refused as started, not as unknown.
+11. A player connecting while a lobby counts down is refused as started, and the countdown runs on uninterrupted.
+12. Each lobby has its own socket URL. An event sent in one lobby never reaches a socket connected to another.
