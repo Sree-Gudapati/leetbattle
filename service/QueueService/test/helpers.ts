@@ -1,4 +1,4 @@
-// US-9-T-2: shared setup for the QueueService tests.
+// US-7-T-2: shared setup for the QueueService tests.
 // Each test starts a fresh QueueService on a random port and talks to it with
 // real socket.io clients. GameService is never started: fetch is stubbed so
 // PUT /game answers "game-1", "game-2", ..., and tests read the requests back.
@@ -15,6 +15,14 @@ export type QueueMode = '1v1' | '2v2' | '3v3';
 export interface QueueState {
 	queue: QueueMode | null;
 	counts: Record<QueueMode, number>;
+}
+
+// `queue:matched` payload. yourTeam/rivals are optional here only so tests
+// written before US-10-T-10 keep type-checking; the new tests assert them.
+export interface MatchedPayload {
+	gameId: string;
+	yourTeam?: string[];
+	rivals?: string[];
 }
 
 export interface GamePlayer {
@@ -143,8 +151,8 @@ export async function joinInOrder(players: Socket[], mode: QueueMode): Promise<v
 }
 
 // Like joinInOrder, but the last join fills the queue; resolves with each `queue:matched`.
-export async function joinUntilMatched(players: Socket[], mode: QueueMode): Promise<{ gameId: string }[]> {
-	const matched = players.map((player) => nextEvent<{ gameId: string }>(player, 'queue:matched'));
+export async function joinUntilMatched(players: Socket[], mode: QueueMode): Promise<MatchedPayload[]> {
+	const matched = players.map((player) => nextEvent<MatchedPayload>(player, 'queue:matched'));
 	for (const player of players.slice(0, -1)) await joinQueue(player, mode);
 	players[players.length - 1].emit('queue:join', mode);
 	return Promise.all(matched);
