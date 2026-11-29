@@ -1,65 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import { EncryptJWT } from 'jose';
-import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
-import { createLobbyService } from '../src/server';
 import type { LobbySnapshot } from '../src/lobby-state';
 
-const GAME_SERVICE_URL = 'http://localhost:4004';
+import {
+	GAME_SERVICE_URL,
+	emitAndWaitForState,
+	expectNoEvent,
+	gameServiceResponse,
+	hostLobbyCode,
+	lobbyClient,
+	nextEvent,
+	nextLobbyState,
+	startTestService,
+	tokenFor,
+} from './helpers';
 
-const SECRET = 'local-test-secret-'.padEnd(64, 'x');
 let connectedClients: Socket[] = [];
-let lobbyService: ReturnType<typeof createLobbyService>;
-let socketUrl = '';
-
-async function tokenFor(userId: string): Promise<string> {
-	return new EncryptJWT({ id: userId, email: `${userId}@example.test` })
-		.setProtectedHeader({ alg: 'dir', enc: 'A256CBC-HS512' })
-		.setIssuedAt()
-		.setExpirationTime('5m')
-		.encrypt(new TextEncoder().encode(SECRET));
-}
-
-function nextEvent<T>(socket: Socket, event: string, timeoutMs = 2_000): Promise<T> {
-	return new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${event}`)), timeoutMs);
-		socket.once(event, (value: T) => {
-			clearTimeout(timeout);
-			resolve(value);
-		});
-	});
-}
-
-function nextLobbyState(socket: Socket, predicate: (_state: LobbySnapshot) => boolean = () => true): Promise<LobbySnapshot> {
-	return new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => {
-			socket.off('lobby:state', onState);
-			reject(new Error('Timed out waiting for the expected lobby state'));
-		}, 2_000);
-		const onState = (state: LobbySnapshot) => {
-			if (!predicate(state)) return;
-			clearTimeout(timeout);
-			socket.off('lobby:state', onState);
-			resolve(state);
-		};
-		socket.on('lobby:state', onState);
-	});
-}
-
-function expectNoEvent(socket: Socket, event: string, waitMs: number): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => {
-			socket.off(event, onEvent);
-			resolve();
-		}, waitMs);
-		const onEvent = () => {
-			clearTimeout(timeout);
-			reject(new Error(`Unexpectedly received ${event}`));
-		};
-		socket.once(event, onEvent);
-	});
-}
+let lobbyService: Awaited<ReturnType<typeof startTestService>>['service'];
+let baseUrl = '';
+// US-9-T-1: there is no built-in lobby any more. The first player a test
+// connects hosts the lobby (so they are its host and first member, as before),
+// and every player connects to that lobby's URL.
+let lobbyCode: Promise<string> | undefined;
 
 // Six players join the lobby. The first `teamedPlayers` of them pick a team
 // (indexes 0-2 join Team 1, 3-5 join Team 2); the rest stay without a team.
@@ -76,14 +39,17 @@ async function createFullLobby(prefix: string, teamedPlayers = 6): Promise<Socke
 	return clients;
 }
 
-async function connectUser(userId: string, options: { invalidToken?: boolean } = {}): Promise<Socket> {
-	const token = options.invalidToken ? 'invalid-token' : await tokenFor(userId);
-	const client = io(socketUrl, {
-		autoConnect: false,
-		reconnection: false,
-		transports: ['websocket'],
-		auth: { token, displayName: `Player ${userId}` },
-	});
+// The test's lobby state, read straight from the service.
+async function currentLobby() {
+	const lobby = lobbyService.lobbyFor(await (lobbyCode ?? Promise.reject(new Error('No lobby was hosted.'))));
+	if (!lobby) throw new Error('The test lobby is closed.');
+	return lobby;
+}
+
+async function connectUser(userId: string): Promise<Socket> {
+	// Set before any await, so the first of several concurrent calls hosts.
+	lobbyCode ??= hostLobbyCode(baseUrl, userId);
+	const client = lobbyClient(baseUrl, `/lobby/${await lobbyCode}`, await tokenFor(userId), `Player ${userId}`);
 	connectedClients.push(client);
 	const initialState = nextEvent<LobbySnapshot>(client, 'lobby:state');
 	client.connect();
@@ -91,44 +57,29 @@ async function connectUser(userId: string, options: { invalidToken?: boolean } =
 	return client;
 }
 
-async function emitAndWaitForState(
-	socket: Socket,
-	event: string,
-	payload?: unknown,
-	predicate: (_state: LobbySnapshot) => boolean = () => true,
-): Promise<LobbySnapshot> {
-	const state = nextLobbyState(socket, predicate);
-	socket.emit(event, payload);
-	return state;
-}
-
 // US-6-T-2: once the countdown completes the lobby calls GameService's
 // PUT /game, so every suite runs against a stand-in for GameService rather
 // than a live one. By default it answers 201 with a fixed game id; tests
-// that need a failure swap the implementation for that test only.
+// that need a failure swap the implementation for that test only. Requests
+// to LobbyService itself (POST /lobby) still go to the real fetch.
 let gameServiceFetch: Mock;
 
-function gameServiceResponse(status: number, body: unknown): Response {
-	return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
-// (Re)creates the lobby under test on a fresh random port. The default
+// (Re)creates the service under test on a fresh random port. The default
 // options match production apart from a short disconnect grace; suites that
-// need a quicker countdown or a specific GameService URL pass overrides.
-async function startLobbyService(options: Parameters<typeof createLobbyService>[0] = {}): Promise<void> {
+// need a quicker countdown pass overrides.
+async function startLobbyService(options: Parameters<typeof startTestService>[0] = {}): Promise<void> {
 	await lobbyService?.close();
-	lobbyService = createLobbyService({ disconnectGraceMs: 500, origins: ['http://localhost:3000'], ...options });
-	await new Promise<void>((resolve) => lobbyService.httpServer.listen(0, '127.0.0.1', resolve));
-	const address = lobbyService.httpServer.address();
-	if (!address || typeof address === 'string') throw new Error('Lobby test server did not bind a TCP port.');
-	socketUrl = `http://127.0.0.1:${address.port}`;
+	lobbyCode = undefined;
+	({ service: lobbyService, baseUrl } = await startTestService(options));
 }
 
 beforeEach(async () => {
 	connectedClients = [];
-	process.env.SECRET = SECRET;
+	const realFetch = globalThis.fetch;
 	gameServiceFetch = vi.fn(() => Promise.resolve(gameServiceResponse(201, { gameId: 'stub-game-id' })));
-	vi.stubGlobal('fetch', gameServiceFetch);
+	vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) => (
+		String(url).startsWith(GAME_SERVICE_URL) ? gameServiceFetch(url, init) : realFetch(url, init)
+	));
 	await startLobbyService();
 });
 
@@ -139,6 +90,7 @@ afterEach(async () => {
 });
 
 describe('LobbyService socket lifecycle', () => {
+	// Updated for US-9-T-1: connects to a lobby URL (/lobby/ZZZZ) instead of the built-in lobby; the token is checked first.
 	it('rejects connections without a valid login token', async () => {
 		const client = createUnauthenticatedClient();
 		const token = nextEvent<Error>(client, 'connect_error');
@@ -146,6 +98,7 @@ describe('LobbyService socket lifecycle', () => {
 		await expect(token).resolves.toMatchObject({ message: 'unauthorized' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('caps the lobby at six unique players and treats a repeated join as idempotent', async () => {
 		const clients = await Promise.all(Array.from({ length: 7 }, (_, index) => connectUser(`capacity-${index}`)));
 		for (const [index, client] of clients.slice(0, 6).entries()) {
@@ -160,6 +113,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(await fullError).toMatchObject({ code: 'lobby-full' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects by code; the observer is gone (a full lobby refuses non-members) and ready-for-match carries the lobby's code, not 'main'.
 	it('US-1-T-1 enforces team capacity, broadcasts the countdown, and emits a ready roster', async () => {
 		const clients = await Promise.all(Array.from({ length: 6 }, (_, index) => connectUser(`teams-${index}`)));
 		for (const [index, client] of clients.entries()) {
@@ -182,9 +136,10 @@ describe('LobbyService socket lifecycle', () => {
 		// the moment ready-for-match goes out (once it answers, the lobby sockets close).
 		gameServiceFetch.mockReturnValue(new Promise(() => undefined));
 
-		// An authenticated client can observe the lobby without taking one of its seats.
-		const observer = await connectUser('teams-observer');
-		const lobbyClients = [...clients, observer];
+		// US-9-T-1: a full lobby refuses anyone who is not a member, so there is
+		// no longer an observer here; the six players are every lobby client.
+		const lobbyClients = clients;
+		const code = await lobbyCode;
 		const readinessEvents = Promise.all(lobbyClients.map((client) => nextEvent<{ lobbyId: string; players: { userId: string }[] }>(client, 'lobby:ready-for-match', 7_000)));
 		for (const [index, client] of clients.slice(0, 5).entries()) {
 			await emitAndWaitForState(client, 'lobby:set-ready', true, (state) => state.readyCount === index + 1);
@@ -198,12 +153,13 @@ describe('LobbyService socket lifecycle', () => {
 			return typeof seconds === 'number' && seconds > 0 && seconds <= 5;
 		})).toBe(true);
 		const events = await readinessEvents;
-		expect(events.every((event) => event.lobbyId === 'main' && event.players.length === 6)).toBe(true);
+		expect(events.every((event) => event.lobbyId === code && event.players.length === 6)).toBe(true);
 		expect(new Set(events.flatMap((event) => event.players.map((player) => player.userId))).size).toBe(6);
 		expect(lobbyClients.every((client) => client.connected)).toBe(true);
-		expect(lobbyService.lobby.snapshot().readyToStart).toBe(true);
+		expect((await currentLobby()).snapshot().readyToStart).toBe(true);
 	}, 12_000);
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-1 rejects ready-up until all six players fill both teams', async () => {
 		const client = await connectUser('US-1-T-1-incomplete');
 		await emitAndWaitForState(client, 'lobby:join');
@@ -213,6 +169,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(await error).toMatchObject({ code: 'lobby-not-ready' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-1 rejects ready-up when six players have joined but a team is not full', async () => {
 		// All six seats are taken, but only five players picked a team, so Team 2 has two players.
 		const clients = await createFullLobby('US-1-T-1-teamless', 5);
@@ -225,6 +182,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(await error).toMatchObject({ code: 'lobby-not-ready' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-1 rejects ready-up when a player in a full lobby is disconnected', async () => {
 		// Both teams are full, then one player drops. They keep their seat during the grace period.
 		const clients = await createFullLobby('US-1-T-1-offline');
@@ -241,10 +199,11 @@ describe('LobbyService socket lifecycle', () => {
 		expect(await error).toMatchObject({ code: 'lobby-not-ready' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects by code; the observer is gone (a full lobby refuses non-members).
 	it('US-1-T-1 cancels the countdown when a player becomes unready', async () => {
 		const clients = await createFullLobby('US-1-T-1-unready');
-		const observer = await connectUser('US-1-T-1-unready-observer');
-		const lobbyClients = [...clients, observer];
+		// US-9-T-1: a full lobby refuses non-members, so the observer is gone.
+		const lobbyClients = clients;
 		for (const client of clients.slice(0, 5)) await emitAndWaitForState(client, 'lobby:set-ready', true);
 		const noMatchStart = expectNoEvent(clients[0], 'lobby:ready-for-match', 5_200);
 		await emitAndWaitForState(clients[5], 'lobby:set-ready', true);
@@ -259,6 +218,7 @@ describe('LobbyService socket lifecycle', () => {
 		await noMatchStart;
 	}, 8_000);
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-1 cancels the countdown when a player disconnects', async () => {
 		const clients = await createFullLobby('US-1-T-1-disconnect');
 		for (const client of clients) await emitAndWaitForState(client, 'lobby:set-ready', true);
@@ -271,6 +231,7 @@ describe('LobbyService socket lifecycle', () => {
 		await noMatchStart;
 	}, 8_000);
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('allows a player to switch teams when the destination has space', async () => {
 		const clients = await Promise.all(Array.from({ length: 3 }, (_, index) => connectUser(`switch-${index}`)));
 		for (const [index, client] of clients.entries()) {
@@ -284,6 +245,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(state.players.find((player) => player.userId === 'switch-2')?.team).toBe('a');
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('releases a lobby seat on leave and broadcasts the new count', async () => {
 		const clients = await Promise.all(['leave-0', 'leave-1'].map((userId) => connectUser(userId)));
 		await emitAndWaitForState(clients[0], 'lobby:join', undefined, (state) => state.playerCount === 1);
@@ -294,6 +256,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(state.playerCount).toBe(1);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('retains a player briefly across disconnect and reconnect', async () => {
 		const player = await connectUser('refresh-player');
 		const observer = await connectUser('refresh-observer');
@@ -308,6 +271,7 @@ describe('LobbyService socket lifecycle', () => {
 		expect(state.players[0]).toMatchObject({ userId: 'refresh-player', connected: true });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('removes a player who does not reconnect before the grace period ends', async () => {
 		const player = await connectUser('leaving-player');
 		const observer = await connectUser('leaving-observer');
@@ -327,6 +291,7 @@ async function readyUpAll(clients: Socket[]): Promise<void> {
 // GameService is stubbed by the top-level beforeEach (gameServiceFetch),
 // since every suite that completes a countdown now reaches it.
 describe('Lobbyservice makes request to GameService', () => {
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('makes a request with correct body', async () => {
 		const clients = await createFullLobby('request');
 
@@ -349,6 +314,7 @@ describe('Lobbyservice makes request to GameService', () => {
 		);
 	}, 10_000);
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('emits the new games id over the websocket once GameService responds', async () => {
 		const clients = await createFullLobby('gameid');
 
@@ -358,6 +324,7 @@ describe('Lobbyservice makes request to GameService', () => {
 		expect((await gameStarted).gameId).toBe('stub-game-id');
 	}, 10_000);
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('closes each player\'s socket once the game starts', async () => {
 		const clients = await createFullLobby('close');
 
@@ -372,12 +339,8 @@ describe('Lobbyservice makes request to GameService', () => {
 });
 
 function createUnauthenticatedClient(): Socket {
-	const client = io(socketUrl, {
-		autoConnect: false,
-		reconnection: false,
-		transports: ['websocket'],
-		auth: {},
-	});
+	// The token is checked before the code, so any lobby-shaped URL will do.
+	const client = lobbyClient(baseUrl, '/lobby/ZZZZ', '', 'Nobody');
 	connectedClients.push(client);
 	return client;
 }
@@ -424,18 +387,21 @@ describe('team size', () => {
 		return emitAndWaitForState(host, 'lobby:set-team-size', size, (state) => (state as SizedSnapshot).teamSize === size) as Promise<SizedSnapshot>;
 	}
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('defaults a new lobby to three players per team', async () => {
 		const client = await connectUser('size-default');
 		const state = await emitAndWaitForState(client, 'lobby:join') as SizedSnapshot;
 		expect(state.teamSize).toBe(3);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('makes the first player to join the host', async () => {
 		const clients = await joinPlayers('size-host', 2);
 		const state = await emitAndWaitForState(clients[1], 'lobby:set-name', 'Second') as SizedSnapshot;
 		expect(state.hostId).toBe('size-host-0');
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('passes the host to the next player who joined when the host leaves', async () => {
 		const clients = await joinPlayers('size-handover', 3);
 		// Wait for the state where the host has actually left (two players
@@ -447,6 +413,7 @@ describe('team size', () => {
 		expect((await afterLeave).hostId).toBe('size-handover-1');
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('shows the new team size to every lobby client', async () => {
 		const clients = await joinPlayers('size-broadcast', 2);
 		const seen = nextLobbyState(clients[1], (state) => (state as SizedSnapshot).teamSize === 2) as Promise<SizedSnapshot>;
@@ -454,6 +421,7 @@ describe('team size', () => {
 		expect((await seen).teamSize).toBe(2);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('rejects a team size change from a player who is not the host', async () => {
 		const clients = await joinPlayers('size-not-host', 2);
 		const error = nextEvent<{ code: string }>(clients[1], 'lobby:error');
@@ -461,6 +429,7 @@ describe('team size', () => {
 		expect(await error).toMatchObject({ code: 'not-host' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('rejects a team size of 4', async () => {
 		const [host] = await joinPlayers('size-four', 1);
 		const error = nextEvent<{ code: string }>(host, 'lobby:error');
@@ -468,6 +437,7 @@ describe('team size', () => {
 		expect(await error).toMatchObject({ code: 'invalid-team-size' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('rejects a team size of 0', async () => {
 		const [host] = await joinPlayers('size-zero', 1);
 		const error = nextEvent<{ code: string }>(host, 'lobby:error');
@@ -475,6 +445,7 @@ describe('team size', () => {
 		expect(await error).toMatchObject({ code: 'invalid-team-size' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('caps each team at the chosen size', async () => {
 		const clients = await joinPlayers('size-cap', 3);
 		await setTeamSize(clients[0], 2);
@@ -484,6 +455,7 @@ describe('team size', () => {
 		expect(await error).toMatchObject({ code: 'team-full' });
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('lets a 1v1 lobby ready up', async () => {
 		const clients = await joinPlayers('size-one', 2);
 		await setTeamSize(clients[0], 1);
@@ -492,6 +464,7 @@ describe('team size', () => {
 		expect(state.players.find((player) => player.userId === 'size-one-0')?.ready).toBe(true);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('moves random players off a team that is over the new size', async () => {
 		// Team 1 has three players and Team 2 has one; shrinking to 2 leaves Team 1 one over.
 		const clients = await joinPlayers('size-trim', 4);
@@ -500,6 +473,7 @@ describe('team size', () => {
 		expect(state.players.filter((player) => player.team === 'a')).toHaveLength(2);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('keeps a player moved off a team in the lobby without a team', async () => {
 		const clients = await joinPlayers('size-teamless', 4);
 		await assignTeams('size-teamless', clients, ['a', 'a', 'a', 'b']);
@@ -508,18 +482,21 @@ describe('team size', () => {
 		expect(state.players.filter((player) => player.team === null)).toHaveLength(1);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('removes random players when the lobby is over the new size', async () => {
 		const clients = await createFullLobby('size-shrink');
 		const state = await setTeamSize(clients[0], 2);
 		expect(state.playerCount).toBe(4);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('never removes the host when the lobby shrinks', async () => {
 		const clients = await createFullLobby('size-keep-host');
 		const state = await setTeamSize(clients[0], 1);
 		expect(state.players.some((player) => player.userId === 'size-keep-host-0')).toBe(true);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('resets every player\'s ready state when the team size changes', async () => {
 		const clients = await joinPlayers('size-unready', 2);
 		await setTeamSize(clients[0], 1);
@@ -543,8 +520,10 @@ describe('team size', () => {
 //  - After a failed start, players can ready up again and the lobby should call GameService a second time
 // Lobby should open for a new group once a match starts
 //  - Once the game starts, the match's players should be removed from the lobby
-//  - Once the game starts, someone watching the lobby should stay connected
-//  - Once the game starts, a new group of players should be able to fill the lobby and start another match
+//  (US-9-T-1 removed two lines here: "someone watching the lobby should stay
+//  connected" and "a new group should be able to start another match". A
+//  lobby now takes no one who is not in it, and once its match starts it sits
+//  empty and refuses newcomers as match-started; see test/host-lobby.test.ts.)
 describe('US-6-T-2 game start', () => {
 	// Short enough to keep each test quick, long enough that a test can register
 	// its listeners (or unready a player) before the countdown fires.
@@ -561,12 +540,14 @@ describe('US-6-T-2 game start', () => {
 		return clients;
 	}
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('calls GameService exactly once when the countdown completes', async () => {
 		const clients = await startCountdown('US-6-T-2-once');
 		await nextEvent(clients[0], 'lobby:game-started');
 		expect(gameServiceFetch).toHaveBeenCalledTimes(1);
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('does not call GameService when a player unreadies during the countdown', async () => {
 		const clients = await startCountdown('US-6-T-2-unready');
 		await emitAndWaitForState(clients[0], 'lobby:set-ready', false);
@@ -574,6 +555,7 @@ describe('US-6-T-2 game start', () => {
 		expect(gameServiceFetch).not.toHaveBeenCalled();
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('reports game-start-failed to the lobby when GameService responds with an error', async () => {
 		gameServiceFetch.mockResolvedValue(gameServiceResponse(500, { message: 'database unavailable' }));
 		const clients = await startCountdown('US-6-T-2-error');
@@ -582,6 +564,7 @@ describe('US-6-T-2 game start', () => {
 		expect(error.code).toBe('game-start-failed');
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('reports game-start-failed to the lobby when GameService is unreachable', async () => {
 		gameServiceFetch.mockRejectedValue(new Error('connect ECONNREFUSED'));
 		const clients = await startCountdown('US-6-T-2-unreachable');
@@ -589,6 +572,7 @@ describe('US-6-T-2 game start', () => {
 		expect(error.code).toBe('game-start-failed');
 	});
 
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('resets every player\'s ready state when the game fails to start', async () => {
 		gameServiceFetch.mockRejectedValue(new Error('connect ECONNREFUSED'));
 		const clients = await startCountdown('US-6-T-2-reset');
@@ -596,28 +580,16 @@ describe('US-6-T-2 game start', () => {
 		expect(state.players.every((player) => !player.ready)).toBe(true);
 	});
 
+	// Updated for US-9-T-1: a lobby refuses anyone who is not in it, so no
+	// observer can watch the seats empty; this reads the lobby's own state.
 	it('removes the match\'s players from the lobby once the game starts', async () => {
-		const observer = await connectUser('US-6-T-2-reset-observer');
-		await startCountdown('US-6-T-2-leave');
-		const state = await nextLobbyState(observer, (lobby) => lobby.playerCount === 0);
-		expect(state.players).toHaveLength(0);
+		const clients = await startCountdown('US-6-T-2-leave');
+		const closed = new Promise((resolve) => clients[0].once('disconnect', resolve));
+		await closed;
+		expect((await currentLobby()).snapshot().players).toHaveLength(0);
 	});
 
-	it('keeps someone watching the lobby connected once the game starts', async () => {
-		const observer = await connectUser('US-6-T-2-stay-observer');
-		await startCountdown('US-6-T-2-stay');
-		await nextLobbyState(observer, (lobby) => lobby.playerCount === 0);
-		expect(observer.connected).toBe(true);
-	});
-
-	it('lets a new group start another match once the game starts', async () => {
-		const first = await startCountdown('US-6-T-2-first');
-		await nextEvent(first[0], 'lobby:game-started');
-		const second = await startCountdown('US-6-T-2-second');
-		await nextEvent(second[0], 'lobby:game-started');
-		expect(gameServiceFetch).toHaveBeenCalledTimes(2);
-	});
-
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('lets players ready up again and calls GameService a second time after a failed start', async () => {
 		gameServiceFetch.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
 		const clients = await startCountdown('US-6-T-2-retry');
@@ -677,6 +649,7 @@ describe('US-1-T-2 ready state sync', () => {
 	const readyFlagOf = (state: LobbySnapshot, userId: string) => state.players.find((player) => player.userId === userId)?.ready;
 
 	// AC1: only a real boolean can change a ready flag.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 rejects a non-boolean ready value with invalid-ready-status', async () => {
 		const socket = await connectUser('ready-bad-value');
 		await emitAndWaitForState(socket, 'lobby:join');
@@ -686,16 +659,18 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC1: the rejected request leaves the server-held flag untouched.
+	// Updated for US-9-T-1: hosts a lobby and connects by code; reads that lobby's state instead of the single built-in one.
 	it('US-1-T-2 keeps a player not ready after a non-boolean ready value', async () => {
 		const socket = await connectUser('ready-bad-value-state');
 		await emitAndWaitForState(socket, 'lobby:join');
 		const error = nextEvent(socket, 'lobby:error');
 		socket.emit('lobby:set-ready', 'yes');
 		await error;
-		expect(readyFlagOf(lobbyService.lobby.snapshot(), 'ready-bad-value-state')).toBe(false);
+		expect(readyFlagOf((await currentLobby()).snapshot(), 'ready-bad-value-state')).toBe(false);
 	});
 
 	// AC2: a ready-up reaches all six clients, not just the sender.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 shows a player who readies up as ready on all six clients', async () => {
 		const sockets = await fullLobbyOfSize('ready-broadcast', 3);
 		const seen = stateOnEveryClient(sockets, (state) => state.readyCount === 1);
@@ -705,6 +680,7 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC3: an un-ready reaches all six clients too.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 shows a player who un-readies as not ready on all six clients', async () => {
 		const sockets = await fullLobbyOfSize('unready-broadcast', 3);
 		await readyUp(sockets[0], 1);
@@ -715,6 +691,7 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC2: the ready count in each broadcast matches the change.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 shows a ready count of 1 on every client after one player readies up', async () => {
 		const sockets = await fullLobbyOfSize('ready-count', 3);
 		const seen = stateOnEveryClient(sockets, (state) => readyFlagOf(state, 'ready-count-0') === true);
@@ -724,6 +701,7 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC4: readiness is measured against the chosen lobby size, not a fixed six.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it.each([1, 2, 3])('US-1-T-2 reports ready to start once every player in a full lobby of %i per team', async (perTeam) => {
 		const sockets = await fullLobbyOfSize(`ready-start-${perTeam}`, perTeam);
 		for (const [seat, socket] of sockets.slice(0, -1).entries()) await readyUp(socket, seat + 1);
@@ -732,6 +710,7 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC5: a full lobby has no open seat on the other team, so the switch is refused.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 rejects a readied player switching teams with team-full', async () => {
 		const sockets = await fullLobbyOfSize('ready-switch', 3);
 		await readyUp(sockets[0], 1);
@@ -741,17 +720,19 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC5: the refused switch does not touch the player's ready flag.
+	// Updated for US-9-T-1: hosts a lobby and connects by code; reads that lobby's state instead of the single built-in one.
 	it('US-1-T-2 keeps a readied player ready after a rejected team switch', async () => {
 		const sockets = await fullLobbyOfSize('ready-switch-state', 3);
 		await readyUp(sockets[0], 1);
 		const error = nextEvent(sockets[0], 'lobby:error');
 		sockets[0].emit('lobby:join-team', 'b');
 		await error;
-		expect(readyFlagOf(lobbyService.lobby.snapshot(), 'ready-switch-state-0')).toBe(true);
+		expect(readyFlagOf((await currentLobby()).snapshot(), 'ready-switch-state-0')).toBe(true);
 	});
 
 	// AC6: a readied player leaving clears every remaining player's ready flag.
 	// Two players ready up first so a remaining player had something to reset.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 shows every remaining player as not ready after a readied player leaves', async () => {
 		const sockets = await fullLobbyOfSize('ready-leave', 3);
 		await readyUp(sockets[0], 1);
@@ -761,6 +742,7 @@ describe('US-1-T-2 ready state sync', () => {
 	});
 
 	// AC6: the broadcast's ready count agrees.
+	// Updated for US-9-T-1: hosts a lobby and connects to /lobby/<code>; the first player to connect is the host.
 	it('US-1-T-2 shows a ready count of 0 after a readied player leaves', async () => {
 		const sockets = await fullLobbyOfSize('ready-leave-count', 3);
 		await readyUp(sockets[0], 1);
