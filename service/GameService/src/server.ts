@@ -7,8 +7,6 @@ import { pool } from './db';
 import { findGame, forgetGame, GAME_DURATION_MS, gradeSubmission, MATCH_FORMAT, onGameCreated, serializeGame, teamRoster, teamSizeOf, TEAMS } from './service';
 import type { GamePlayerState, GameState, Grading, TeamChatMessage, TeamId, Workspace } from './service';
 
-// How long a new game waits for its players before the clock starts anyway.
-const DEFAULT_JOIN_WAIT_MS = 5_000;
 // How long a dropped player has to reconnect before they count as having left.
 const DEFAULT_RECONNECT_GRACE_MS = 30_000;
 // How long a team must wait after a submission is graded before submitting
@@ -154,7 +152,7 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 		.split(',')
 		.map((origin) => origin.trim())
 		.filter(Boolean);
-	const joinWaitMs = options.joinWaitMs ?? DEFAULT_JOIN_WAIT_MS;
+	const joinWaitMs = options.joinWaitMs ?? MATCH_FORMAT.joinWaitMs;
 	const reconnectGraceMs = options.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
 	const submitCooldownMs = options.submitCooldownMs ?? DEFAULT_SUBMIT_COOLDOWN_MS;
 	const banWindowMs = options.banWindowMs ?? MATCH_FORMAT.banWindowMs;

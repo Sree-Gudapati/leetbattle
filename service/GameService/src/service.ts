@@ -20,6 +20,7 @@ export const MATCH_FORMAT = {
 	banWindowMs: 30_000, // how long the votes stay open
 	banRevealMs: 3_000, // how long the bans are shown before the match moves on
 	pickWindowMs: 30_000, // how long the picks stay open
+	joinWaitMs: 5_000, // how long a new game waits for its players before the bans start anyway
 } as const;
 
 // What a match of this format needs, for a given team size: how many questions
@@ -390,7 +391,11 @@ export async function createGame(req: Request, res: Response, next: NextFunction
 		games.set(gameId, game);
 		for (const listener of createdListeners) listener(game);
 
-		res.status(201).json({ gameId });
+		// US-9-T-1: the latest this match can end (every phase running its full
+		// window), so LobbyService knows how long to hold the lobby's code.
+		const endsAt = Date.now() + MATCH_FORMAT.joinWaitMs + MATCH_FORMAT.banWindowMs
+			+ MATCH_FORMAT.banRevealMs + MATCH_FORMAT.pickWindowMs + GAME_DURATION_MS;
+		res.status(201).json({ gameId, endsAt });
 	} catch (err) {
 		next(err);
 	}
