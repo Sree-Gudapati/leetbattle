@@ -6,6 +6,10 @@
  //  - A POST /lobby with no Authorization header should be rejected as unauthorized
  //  - When every redraw is used up because each drawn code is taken, the POST should fail rather than keep drawing
 
+ // A browser can host from the frontend's origin
+ //  - The preflight for POST /lobby from an allowed origin should answer with that origin allowed
+ //  - The POST /lobby response to an allowed origin should carry that origin as allowed
+
  // The code is uppercase only (AC 2)
  //  - A socket connecting to a lobby's URL with the code in lowercase should be turned away, even though the uppercase spelling is an open lobby
 
