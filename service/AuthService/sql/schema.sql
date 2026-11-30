@@ -56,3 +56,10 @@ CREATE TABLE IF NOT EXISTS match_history (
   played_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS match_history_user_played ON match_history (user_id, played_at DESC);
+
+-- One row per player per match: a match reported twice is never rated twice.
+-- A database from before this keeps only the first row of any repeat, so the
+-- unique index can be built (the extra rating change itself isn't undone).
+DELETE FROM match_history AS later USING match_history AS first
+  WHERE later.user_id = first.user_id AND later.game_id = first.game_id AND later.id > first.id;
+CREATE UNIQUE INDEX IF NOT EXISTS match_history_user_game ON match_history (user_id, game_id);

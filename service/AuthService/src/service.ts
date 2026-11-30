@@ -382,6 +382,9 @@ const isUuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0
 // US-7-T-1: GameService reports a finished match. Every player's new rating
 // is worked out from the ratings before the match, then all of them (and
 // their win/loss/draw records) are saved together in one transaction.
+// A match is only ever rated once: a report listing a player twice is refused,
+// and players already recorded for the gameId (a retry, or endGame racing
+// with itself) are skipped, so a repeat report changes nothing.
 export async function reportMatchResult(req: Request, res: Response, next: NextFunction) {
 	const { gameId, winner, players } = req.body ?? {};
 	const valid = typeof gameId === 'string'
@@ -390,7 +393,9 @@ export async function reportMatchResult(req: Request, res: Response, next: NextF
 		&& players.every((player: ReportedPlayer) => isUuid(player?.userId) && isTeam(player?.team))
 		// Both teams need players, or the opponents' average rating is 0/0.
 		&& players.some((player: ReportedPlayer) => player.team === 'a')
-		&& players.some((player: ReportedPlayer) => player.team === 'b');
+		&& players.some((player: ReportedPlayer) => player.team === 'b')
+		// Each player once: listed twice, they'd be rated twice.
+		&& new Set(players.map((player: ReportedPlayer) => player.userId)).size === players.length;
 	if (!valid) {
 		res.status(400).json({ error: 'gameId, winner (a, b or null) and players are required' });
 		return;
@@ -412,6 +417,14 @@ export async function reportMatchResult(req: Request, res: Response, next: NextF
 			[reported.map((player) => player.userId)],
 		);
 		const ratings = new Map(found.rows.map((row) => [row.id, row.rating]));
+		// Players already rated for this game. Read after the lock above, so a
+		// second report for the same game waits for the first to commit and then
+		// finds them here.
+		const recorded = await client.query<{ user_id: string }>(
+			'SELECT user_id FROM match_history WHERE game_id = $1 AND user_id = ANY($2::uuid[])',
+			[gameId, reported.map((player) => player.userId)],
+		);
+		const alreadyRated = new Set(recorded.rows.map((row) => row.user_id));
 		// A player AuthService doesn't know still counts at the starting
 		// rating for their team's average, but isn't saved.
 		const teams = new Map(reported.map((player) => [player.userId, player.team]));
@@ -419,7 +432,7 @@ export async function reportMatchResult(req: Request, res: Response, next: NextF
 		const changes = rateMatch(
 			reported.map((player) => ({ ...player, rating: ratings.get(player.userId) ?? STARTING_RATING })),
 			winner,
-		).filter((change) => ratings.has(change.userId));
+		).filter((change) => ratings.has(change.userId) && !alreadyRated.has(change.userId));
 		for (const change of changes) {
 			const team = teams.get(change.userId);
 			const won = winner !== null && team === winner;
