@@ -60,13 +60,39 @@ describe('INTERNAL_API_KEY in the setup files', () => {
 		expect(envExample).toMatch(/^INTERNAL_API_KEY=/m);
 	});
 
-	it('tells .env.example readers to use the same long random value for AuthService and GameService', () => {
-		// The comment just above the INTERNAL_API_KEY line.
-		const note = envExample.slice(0, envExample.search(/^INTERNAL_API_KEY=/m)).trimEnd().split(/\n(?!#)/).pop() ?? '';
-		expect(/same/i.test(note) && /random/i.test(note) && note.includes('AuthService') && note.includes('GameService')).toBe(true);
+	// The comment just above the INTERNAL_API_KEY line. One word per test, so a
+	// failure says which part of the note is missing.
+	const note = envExample.slice(0, envExample.search(/^INTERNAL_API_KEY=/m)).trimEnd().split(/\n(?!#)/).pop() ?? '';
+
+	it('tells .env.example readers to use the same value', () => {
+		expect(note).toMatch(/same/i);
+	});
+
+	it('tells .env.example readers to use a random value', () => {
+		expect(note).toMatch(/random/i);
+	});
+
+	it('names AuthService in the .env.example note', () => {
+		expect(note).toContain('AuthService');
+	});
+
+	it('names GameService in the .env.example note', () => {
+		expect(note).toContain('GameService');
+	});
+
+	// PR #210 review: a filled-in placeholder counted as "set", so the startup
+	// warning never showed, and a known value could end up deployed.
+	it('leaves INTERNAL_API_KEY empty in .env.example', () => {
+		expect(envExample).toMatch(/^INTERNAL_API_KEY=$/m);
 	});
 
 	it('mentions INTERNAL_API_KEY in the setup docs', () => {
 		expect(serviceReadme).toContain('INTERNAL_API_KEY');
+	});
+
+	// PR #210 review: `>> .env` added a second INTERNAL_API_KEY line under the
+	// one copied from .env.example.
+	it('does not tell readers to append the key to .env with >>', () => {
+		expect(serviceReadme).not.toContain('>> .env');
 	});
 });

@@ -14,4 +14,7 @@
 ## The setup files
 - .env.example should list INTERNAL_API_KEY
 - .env.example should say to use the same long random value for AuthService and GameService
+  (one check per word: "same", "random", "AuthService" and "GameService")
+- .env.example should leave INTERNAL_API_KEY empty, so the startup warning shows until a real key is set (PR #210 review: a filled-in placeholder silenced the warning and could end up deployed)
 - The setup docs (service/README.md) should mention INTERNAL_API_KEY
+- The setup docs should not append the key to .env with `>>` (PR #210 review: that wrote a second INTERNAL_API_KEY line under the one copied from .env.example)
