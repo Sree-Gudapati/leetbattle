@@ -13,11 +13,36 @@ service/
 
 ## Running a service
 
+Before the first run, the root `.env` needs an `INTERNAL_API_KEY` (see
+[Settings](#settings-env) below for why). Create one once, from the repo root:
+
+```bash
+echo "INTERNAL_API_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+Then run a service:
+
 ```bash
 cd CodeValidationService   # or AuthService
 npm install
 npm run dev   # hot reload
 ```
+
+Or run everything at once from the repo root with `npm run start`. The services
+read `.env` only when they start, so restart them after changing it.
+
+## (If running locally) .env Settings
+
+Every service reads the root `.env`; copy `.env.example` to `.env` to start.
+Two values need generating, once each (`openssl rand -hex 32` prints one):
+
+- `SECRET`: signs login tokens (AuthService and the services that check them).
+- `INTERNAL_API_KEY`: shared by AuthService and GameService only, and never sent
+  to the browser. GameService sends it with every finished match, and AuthService
+  refuses the report without it. Set the **same** value for both services: if
+  it's missing or different, matches still end but no rating, record or match
+  history is saved. GameService prints a warning at startup when it isn't set.
+  After adding it, restart both services.
 
 ## Running PSQL Server with Docker
 If you want to run a Docker PSQL server to test the application with, you can use
