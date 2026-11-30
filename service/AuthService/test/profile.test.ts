@@ -9,9 +9,10 @@
 //  - A player rated 642 should have nextLeague { name: "Gold II", at: 700 }
 //  - A player rated 2000 should have nextLeague null
 // Changing your own profile: PATCH /account (AC2, AC3, AC5)
-//  - Setting icon to `bolt` should return the user with icon `bolt`
-//  - After setting icon to `bolt`, GET /me should show `bolt`
-//  - An icon that isn't one of the 8 keys should return 400
+//  - Setting icon to `interrobang` should return the user with icon `interrobang`
+//  - After setting icon to `interrobang`, GET /me should show `interrobang`
+//  - An icon that isn't one of the 3 keys (katana, brackets, interrobang) should return 400
+//  - PR #209: `bolt`, one of the 5 dropped icons, should return 400
 //  - After a rejected icon, GET /me should still show the old icon
 //  - A description of 80 characters should be saved
 //  - A description of 81 characters should return 400
@@ -146,26 +147,32 @@ describe('US-7-T-5 league bounds in GET /me', () => {
 
 describe('US-7-T-5 PATCH /account changes your own profile', () => {
 	it('US-7-T-5 returns the user with the new icon', async () => {
-		const res = await patchAccount(await signUp(), { icon: 'bolt' });
-		expect(res.body.user.icon).toBe('bolt');
+		const res = await patchAccount(await signUp(), { icon: 'interrobang' });
+		expect(res.body.user.icon).toBe('interrobang');
 	});
 
 	it('US-7-T-5 saves the new icon', async () => {
 		const player = await signUp();
-		await patchAccount(player, { icon: 'bolt' });
-		expect((await profileOf(player)).icon).toBe('bolt');
+		await patchAccount(player, { icon: 'interrobang' });
+		expect((await profileOf(player)).icon).toBe('interrobang');
 	});
 
-	it('US-7-T-5 returns 400 for an icon that isn\'t one of the 8 keys', async () => {
+	it('US-7-T-5 returns 400 for an icon that isn\'t one of the 3 keys', async () => {
 		const res = await patchAccount(await signUp(), { icon: 'skull' });
+		expect(res.status).toBe(400);
+	});
+
+	// PR #209: the picker dropped 5 of the 8 icons, so AuthService stops accepting them.
+	it('#209 returns 400 for bolt, one of the dropped icons', async () => {
+		const res = await patchAccount(await signUp(), { icon: 'bolt' });
 		expect(res.status).toBe(400);
 	});
 
 	it('US-7-T-5 keeps the old icon after a rejected one', async () => {
 		const player = await signUp();
-		await patchAccount(player, { icon: 'crown' });
+		await patchAccount(player, { icon: 'brackets' });
 		await patchAccount(player, { icon: 'skull' });
-		expect((await profileOf(player)).icon).toBe('crown');
+		expect((await profileOf(player)).icon).toBe('brackets');
 	});
 
 	it('US-7-T-5 saves a description of 80 characters', async () => {
@@ -209,14 +216,14 @@ describe('US-7-T-5 PATCH /account changes your own profile', () => {
 	});
 
 	it('US-7-T-5 returns 401 without a login token', async () => {
-		const res = await request.patch('/account').send({ icon: 'bolt' });
+		const res = await request.patch('/account').send({ icon: 'interrobang' });
 		expect(res.status).toBe(401);
 	});
 
 	// The account comes from the token; an id in the body is ignored.
 	it('US-7-T-5 only changes the signed-in player when another id is sent', async () => {
 		const [player, other] = await Promise.all([signUp(), signUp()]);
-		await patchAccount(player, { id: other.id, icon: 'moon' });
+		await patchAccount(player, { id: other.id, icon: 'brackets' });
 		expect((await profileOf(other)).icon).toBe('katana');
 	});
 });
@@ -293,10 +300,10 @@ describe('US-7-T-5 PUT and DELETE /account/picture', () => {
 	// With the picture gone, the card falls back to the chosen icon.
 	it('US-7-T-5 keeps the icon after removing the picture', async () => {
 		const player = await signUp();
-		await patchAccount(player, { icon: 'flame' });
+		await patchAccount(player, { icon: 'brackets' });
 		await putPicture(player, { image: dataUrl(PNG) });
 		await request.delete('/account/picture').set('Authorization', `Bearer ${player.token}`);
-		expect((await profileOf(player)).icon).toBe('flame');
+		expect((await profileOf(player)).icon).toBe('brackets');
 	});
 });
 
@@ -321,9 +328,9 @@ describe('US-7-T-5 GET /users/:id shows another player\'s public profile', () =>
 
 	it('US-7-T-5 returns their icon', async () => {
 		const [viewer, other] = await Promise.all([signUp(), signUp()]);
-		await patchAccount(other, { icon: 'cube' });
+		await patchAccount(other, { icon: 'brackets' });
 		const res = await viewProfile(viewer, other.id);
-		expect(res.body.user.icon).toBe('cube');
+		expect(res.body.user.icon).toBe('brackets');
 	});
 
 	it('US-7-T-5 returns their description', async () => {

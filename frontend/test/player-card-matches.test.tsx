@@ -41,7 +41,7 @@ const goldUser = {
 
 // Another player's public profile from GET /users/:id.
 const grace = {
-	id: 'u2', name: 'Grace', icon: 'bolt', description: '', picture: null,
+	id: 'u2', name: 'Grace', icon: 'brackets', description: '', picture: null,
 	rating: 120, league: 'Bronze II', leagueMin: 100, nextLeague: { name: 'Bronze III', at: 200 },
 	wins: 1, losses: 0, draws: 0, createdAt: '2026-03-04T00:00:00Z',
 	recentMatches: [{ result: 'W', change: 18, ratingAfter: 120, teamSize: 1, playedAt: daysAgo(0) }],
