@@ -9,7 +9,9 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		if (!isLoading && !user) {
-			router.replace('/login');
+			// Come back here after signing in (an invite link, for one).
+			const here = window.location.pathname + window.location.search;
+			router.replace(here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`);
 		}
 	}, [isLoading, user, router]);
 

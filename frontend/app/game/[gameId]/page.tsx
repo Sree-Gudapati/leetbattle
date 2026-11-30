@@ -20,6 +20,7 @@ import PickScreen from '../components/pick-screen';
 import WorkspaceSwitcher from '../components/workspace-switcher';
 import ResultScreen from '../components/result-screen';
 import ScoreFeed from '../components/score-feed';
+import { isLadderGame } from '../../_shared/ladder-games';
 import { GameSocketProvider, useGameSocket } from '../socket-context';
 import type { GamePlayer, TeammateCode } from '../socket-context';
 
@@ -259,7 +260,7 @@ function GameContent() {
 		return (
 			<div className="flex min-h-screen flex-col bg-page font-sans text-ink">
 				<HomeTopBar />
-				<ResultScreen result={result} myTeam={myTeam} scores={game?.scores ?? { a: 0, b: 0 }} players={game?.players ?? []} pool={game?.problemPool ?? []} solved={game?.solved ?? { a: [], b: [] }} />
+				<ResultScreen ladder={isLadderGame(gameId)} result={result} myTeam={myTeam} scores={game?.scores ?? { a: 0, b: 0 }} players={game?.players ?? []} pool={game?.problemPool ?? []} solved={game?.solved ?? { a: [], b: [] }} />
 			</div>
 		);
 	}

@@ -39,6 +39,8 @@ let queueService: ReturnType<typeof createQueueService>;
 let socketUrl = '';
 let clients: Socket[] = [];
 const latestStates = new Map<Socket, QueueState>();
+// The last `party:state` each client got (null: told it is in no party).
+const latestParties = new Map<Socket, { partyId: string; members: { userId: string }[] } | null>();
 let gameCount = 0;
 
 export let gameServiceFetch: Mock;
@@ -52,19 +54,33 @@ export function createdGame(): Promise<Response> {
 	return Promise.resolve(gameServiceResponse(201, { gameId: `game-${gameCount}` }));
 }
 
-beforeEach(async () => {
-	clients = [];
-	latestStates.clear();
-	gameCount = 0;
-	process.env.SECRET = SECRET;
-	gameServiceFetch = vi.fn(createdGame);
-	vi.stubGlobal('fetch', gameServiceFetch);
-	queueService = createQueueService({ origins: ['http://localhost:3000'], gameServiceUrl: GAME_SERVICE_URL });
+type ServiceOptions = NonNullable<Parameters<typeof createQueueService>[0]>;
+
+async function startQueueService(options: ServiceOptions = {}): Promise<void> {
+	queueService = createQueueService({ origins: ['http://localhost:3000'], gameServiceUrl: GAME_SERVICE_URL, ...options });
 	await new Promise<void>((resolve) => queueService.httpServer.listen(0, '127.0.0.1', resolve));
 	const address = queueService.httpServer.address();
 	if (!address || typeof address === 'string') throw new Error('Queue test server did not bind a TCP port.');
 	socketUrl = `http://127.0.0.1:${address.port}`;
+}
+
+beforeEach(async () => {
+	clients = [];
+	latestStates.clear();
+	latestParties.clear();
+	gameCount = 0;
+	process.env.SECRET = SECRET;
+	gameServiceFetch = vi.fn(createdGame);
+	vi.stubGlobal('fetch', gameServiceFetch);
+	await startQueueService();
 });
+
+// Swaps the running QueueService for one made with `options` (e.g. a short
+// party hold), on a new port. Clients connected before this belong to the old one.
+export async function restartQueueService(options: ServiceOptions): Promise<void> {
+	await queueService.close();
+	await startQueueService(options);
+}
 
 afterEach(async () => {
 	for (const client of clients) client.disconnect();
@@ -116,6 +132,7 @@ export async function connectUser(userId: string, auth: Record<string, unknown> 
 	});
 	clients.push(client);
 	client.on('queue:state', (state: QueueState) => latestStates.set(client, state));
+	client.on('party:state', (party: { partyId: string; members: { userId: string }[] } | null) => latestParties.set(client, party));
 	const initialState = nextEvent<QueueState>(client, 'queue:state');
 	client.connect();
 	await initialState;
@@ -164,6 +181,11 @@ export function joinAtOnce(players: Socket[], mode: QueueMode): void {
 
 export function latestState(client: Socket): QueueState | undefined {
 	return latestStates.get(client);
+}
+
+// Undefined until the client has been sent a party:state.
+export function latestParty(client: Socket) {
+	return latestParties.get(client);
 }
 
 export function settle(ms = 300): Promise<void> {

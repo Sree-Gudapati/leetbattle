@@ -29,10 +29,23 @@ export interface QueueMatch {
 	rivals?: string[];
 }
 
+export interface PartyMember {
+	userId: string;
+	displayName: string;
+}
+
+// The player's party: who is in it, and which member put it in a queue.
+export interface PartyState {
+	partyId: string;
+	members: PartyMember[];
+	queuedBy: string | null;
+}
+
 interface QueueSocketContextValue {
 	socket: Socket | null;
 	connected: boolean;
 	queue: QueueState | null;
+	party: PartyState | null;
 	matched: QueueMatch | null;
 	error: QueueError | null;
 	connect: () => Socket | null;
@@ -46,6 +59,7 @@ export function QueueSocketProvider({ children }: { children: ReactNode }) {
 	const [socket, setSocket] = useState<Socket | null>(null);
 	const [connected, setConnected] = useState(false);
 	const [queue, setQueue] = useState<QueueState | null>(null);
+	const [party, setParty] = useState<PartyState | null>(null);
 	const [matched, setMatched] = useState<QueueMatch | null>(null);
 	const [error, setError] = useState<QueueError | null>(null);
 	const socketRef = useRef<Socket | null>(null);
@@ -70,10 +84,19 @@ export function QueueSocketProvider({ children }: { children: ReactNode }) {
 		queueSocket.on('disconnect', () => setConnected(false));
 		queueSocket.on('connect_error', () => setError({ code: 'connection-error', message: 'Could not connect to the ladder.' }));
 		queueSocket.on('queue:state', (state: QueueState) => setQueue(state));
+		queueSocket.on('party:state', (state: PartyState | null) => setParty(state));
 		queueSocket.on('queue:matched', (match: QueueMatch) => setMatched(match));
 		queueSocket.on('queue:error', (queueError: QueueError) => setError(queueError));
 		socketRef.current = queueSocket;
 		setSocket(queueSocket);
+		// Next.js keeps the Ladder alive (hidden) while the player is in their
+		// match, state and all. A new connection starts clean, so coming back
+		// never shows the old match; QueueService sends the current state.
+		setConnected(false);
+		setQueue(null);
+		setParty(null);
+		setMatched(null);
+		setError(null);
 		queueSocket.connect();
 		return queueSocket;
 	}, [user]);
@@ -86,7 +109,7 @@ export function QueueSocketProvider({ children }: { children: ReactNode }) {
 	}, [user]);
 
 	return (
-		<QueueSocketContext.Provider value={{ socket, connected, queue, matched, error, connect }}>
+		<QueueSocketContext.Provider value={{ socket, connected, queue, party, matched, error, connect }}>
 			{children}
 		</QueueSocketContext.Provider>
 	);
