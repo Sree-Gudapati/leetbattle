@@ -13,6 +13,9 @@ const MODES = Object.keys(TEAM_SIZE) as QueueMode[];
 const GAME_START_TIMEOUT_MS = 5_000;
 // The biggest team any queue has, so the biggest party.
 const MAX_PARTY_SIZE = 3;
+// The most placings one match search tries, so a long queue that can't fill
+// (say, only pairs in 3v3) never stalls the server.
+const MAX_PICK_TRIES = 20_000;
 // How long a party keeps a member who left the Ladder for their match.
 const PARTY_HOLD_MS = 30 * 60_000;
 
@@ -205,20 +208,37 @@ export function createQueueService(options: ServiceOptions = {}) {
 		}
 	};
 
-	// Fills two teams from the queue in join order without splitting a party:
-	// each place goes to the first team it fits on. Null if the teams can't fill.
+	// Fills two teams from the queue without splitting a party, or null if the
+	// waiting players can't make two full teams. It searches the placings in join
+	// order (each place on team a, then team b, then left out), so it finds a
+	// match whatever order the players joined in, and the first one it finds
+	// uses the players who joined first. (Placing each place on the first team it
+	// fits missed some: solo, solo, pair, pair put both solos on one team.)
 	const pickTeams = (mode: QueueMode): [QueueEntry[], QueueEntry[]] | null => {
 		const teamSize = TEAM_SIZE[mode];
+		const queue = queues[mode];
 		const teams: [QueueEntry[], QueueEntry[]] = [[], []];
 		const sizes = [0, 0];
-		for (const entry of queues[mode]) {
-			const team = sizes.findIndex((size) => size + entry.members.length <= teamSize);
-			if (team === -1) continue;
-			teams[team].push(entry);
-			sizes[team] += entry.members.length;
-			if (sizes[0] === teamSize && sizes[1] === teamSize) return teams;
-		}
-		return null;
+		let tries = 0;
+		const fill = (from: number): boolean => {
+			if (sizes[0] === teamSize && sizes[1] === teamSize) return true;
+			for (let index = from; index < queue.length && tries < MAX_PICK_TRIES; index += 1) {
+				const size = queue[index].members.length;
+				for (const team of [0, 1]) {
+					// Two teams the same size so far are interchangeable: try only one.
+					if (team === 1 && sizes[0] === sizes[1]) continue;
+					if (sizes[team] + size > teamSize) continue;
+					tries += 1;
+					teams[team].push(queue[index]);
+					sizes[team] += size;
+					if (fill(index + 1)) return true;
+					teams[team].pop();
+					sizes[team] -= size;
+				}
+			}
+			return false;
+		};
+		return fill(0) ? teams : null;
 	};
 
 	// Takes every full match out of the queue and asks GameService for each one.
@@ -273,6 +293,11 @@ export function createQueueService(options: ServiceOptions = {}) {
 				queueError(socket, 'invalid-queue', 'Choose the 1v1, 2v2 or 3v3 queue.');
 				return;
 			}
+			// Their match is being made: they can't be put in a second one.
+			if (matching.has(user.userId)) {
+				queueError(socket, 'match-starting', 'Your match is starting.');
+				return;
+			}
 			dropAway(user.userId);
 			const unit = unitOf(user);
 			if (unit.length > TEAM_SIZE[mode]) {
@@ -322,6 +347,10 @@ export function createQueueService(options: ServiceOptions = {}) {
 				emitParty(party);
 				return;
 			}
+			if (matching.has(user.userId)) {
+				queueError(socket, 'match-starting', 'Your match is starting.');
+				return;
+			}
 			const leaderId = party.members[0].userId;
 			if (matching.has(leaderId)) {
 				queueError(socket, 'party-busy', 'That party is starting a match.');
@@ -351,8 +380,11 @@ export function createQueueService(options: ServiceOptions = {}) {
 			socketsByUserId.delete(user.userId);
 			// Off to their match: the party keeps them for when they come back.
 			if (held.has(user.userId)) return;
-			if (partyOf.has(user.userId)) leaveParty(user.userId);
-			else removeEntry(user);
+			// A queued party leaves the queue with them (the sprint plan), so the rest
+			// are never matched short; they stay a party and can queue again. A match
+			// being set up for them isn't put back in the queue if GameService fails.
+			if (queueOf.has(user.userId) || matching.has(user.userId)) removeEntry(user);
+			leaveParty(user.userId);
 			emitState();
 		});
 	});

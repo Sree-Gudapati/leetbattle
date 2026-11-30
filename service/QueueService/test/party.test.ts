@@ -19,7 +19,7 @@
 //      original order and see an error
 // Also (requirements): party membership comes from the login token, a party
 // has at most 3 players, unknown party ids are rejected, and leaving the queue
-// takes the whole party out while a member who disconnects only leaves it.
+// takes the whole party out, and so does a member disconnecting (they leave the party).
 //
 // Party protocol used here:
 //   client -> `party:create`            server -> `party:state` to every member
@@ -224,15 +224,16 @@ describe('US-7-T-3 queueing as a party (criterion 9)', () => {
 		expect((await friendOut).queue).toBeNull();
 	});
 
-	it('US-7-T-3 keeps the rest of the party queued when a member disconnects', async () => {
+	// Criterion 26 (the sprint plan): a member who disconnects takes the whole
+	// party out of the queue, so nobody is matched with a short team.
+	it('US-7-T-3 takes the rest of the party out of the queue when a member disconnects', async () => {
 		const [leader, friend] = await connectPlayers('p', 2);
 		await formParty([leader, friend]);
 		await queueParty(leader, [leader, friend], '3v3');
-		const leaderSees = nextParty(leader, (party) => party?.members.length === 1);
+		const leaderOut = nextState(leader, (state) => state.queue === null);
 		friend.disconnect();
-		await leaderSees;
 
-		expect(latestState(leader)?.queue).toBe('3v3');
+		expect((await leaderOut).queue).toBeNull();
 	});
 
 	it('US-7-T-3 tells the others when a member disconnects from the party', async () => {
