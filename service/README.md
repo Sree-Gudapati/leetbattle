@@ -14,11 +14,14 @@ service/
 ## Running a service
 
 Before the first run, the root `.env` needs an `INTERNAL_API_KEY` (see
-[.env Settings](#if-running-locally-env-settings) below for why). Create one once, from the repo root:
+[.env Settings](#if-running-locally-env-settings) below for why). Generate one once:
 
 ```bash
-echo "INTERNAL_API_KEY=$(openssl rand -hex 32)" >> .env
+openssl rand -hex 32
 ```
+
+and paste it after `INTERNAL_API_KEY=` in `.env` (the line is already there,
+empty, if you copied `.env.example`).
 
 Then run a service:
 
