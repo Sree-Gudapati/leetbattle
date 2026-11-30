@@ -1,3 +1,4 @@
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -185,6 +186,53 @@ describe('lobby countdown and readiness summary', () => {
 		render(<LobbyPage />);
 
 		expect(screen.getByText('Joining match…')).toBeTruthy();
+	});
+});
+
+// US-7-T-3 (criterion 23): Next.js keeps a page the player has left alive in a
+// hidden React <Activity>, state and all. Leaving the lobby for the match and
+// coming back after it used to show the page with the old match still in it,
+// and the page opened the finished game again. Here the lobby is hidden (off to
+// the game) and shown again (back after the match) with that old state.
+describe('US-7-T-3 coming back to the lobby after a match', () => {
+	const startedMatch = (gameId: string) => ({ context: { matchReadiness: { lobbyId: 'main', players: fullTeams }, gameStarted: { gameId } } });
+	const lobbyIn = (mode: 'visible' | 'hidden') => <Activity mode={mode}><LobbyPage /></Activity>;
+
+	// Plays the clash out, so the page opens the game it was told about.
+	function playClash() {
+		act(() => {
+			vi.advanceTimersByTime(LOADER_MS.clash);
+		});
+	}
+
+	// Opens game-1 from the lobby, goes to it, and comes back to the lobby.
+	function playMatchAndComeBack() {
+		vi.useFakeTimers();
+		configureLobby(startedMatch('game-1'));
+		const view = render(lobbyIn('visible'));
+		playClash();
+		view.rerender(lobbyIn('hidden'));
+		view.rerender(lobbyIn('visible'));
+		return view;
+	}
+
+	afterEach(() => vi.useRealTimers());
+
+	it('US-7-T-3 does not open the finished game again when the player comes back', () => {
+		playMatchAndComeBack();
+		playClash();
+
+		// Only the push from the match itself.
+		expect(lobbyMocks.push).toHaveBeenCalledTimes(1);
+	});
+
+	it('US-7-T-3 still opens the next game once the player is back in the lobby', () => {
+		const view = playMatchAndComeBack();
+		configureLobby(startedMatch('game-2'));
+		view.rerender(lobbyIn('visible'));
+		playClash();
+
+		expect(lobbyMocks.push).toHaveBeenLastCalledWith('/game/game-2');
 	});
 });
 

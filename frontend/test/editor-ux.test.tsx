@@ -92,6 +92,12 @@ async function renderEditor(options: Parameters<typeof stubCodeService>[0] = {})
 	const fetchMock = stubCodeService(options);
 	render(<EditorPage />);
 	await screen.findByRole('heading', { name: /1\. Problem Number 1/ });
+	// The heading can show before React runs the effects of that same render,
+	// so the keyboard shortcuts' listener could still be the one from before the
+	// question loaded (it ignores presses with no question). On a busy machine a
+	// test pressed Ctrl+Shift+Enter in that gap and nothing was sent. Let the
+	// pending effects run first.
+	await act(() => Promise.resolve());
 	return fetchMock;
 }
 

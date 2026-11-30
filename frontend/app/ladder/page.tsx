@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import RequireAuth from '../login/protected';
 import { useAuth } from '../login/context';
 import HomeTopBar from '../_home/components/topbar';
+import { markLadderGame } from '../_shared/ladder-games';
 import { useQueueSocket } from './socket-context';
 import { displayNameOf } from './display-name';
 import type { QueueMode } from './socket-context';
@@ -139,9 +141,11 @@ const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:outline-offset
 
 // One team's seats down the side of the page. It slides in only while the
 // player is queued (and is hidden from screen readers otherwise).
-function TeamColumn({ side, label, size, filled, names, own, searching, entered }: {
+// `action` sits right after the label (the player's Invite friends, US-7-T-3).
+function TeamColumn({ side, label, size, filled, names, own, searching, entered, action }: {
 	side: 'mine' | 'rivals';
 	label: string;
+	action?: ReactNode;
 	size: number;
 	filled: number;
 	names?: string[];
@@ -157,8 +161,11 @@ function TeamColumn({ side, label, size, filled, names, own, searching, entered 
 			data-shown={entered}
 			className={`lb-lad-side pointer-events-none absolute top-0 flex w-[clamp(220px,calc(50vw-50%-48px-8vw),300px)] flex-col gap-3 max-xl:hidden ${mine ? 'right-[calc(100%+48px)]' : 'left-[calc(100%+48px)]'}`}
 		>
-			<span className="absolute inset-x-0 bottom-full mb-3 flex items-baseline justify-between text-[13px] leading-none font-semibold tracking-[0.1em] text-muted">
-				{label.toUpperCase()}
+			<span className="absolute inset-x-0 bottom-full mb-3 flex items-center justify-between text-[13px] leading-none font-semibold tracking-[0.1em] text-muted">
+				<span className="flex items-center gap-2.5">
+					{label.toUpperCase()}
+					{action}
+				</span>
 				<b data-testid={mine ? 'your-team-count' : 'rivals-count'} className="text-[15px] font-bold tracking-[0.05em] text-ink tabular-nums">{`${filled} / ${size}`}</b>
 			</span>
 			{Array.from({ length: size }, (_, seat) => {
@@ -187,11 +194,78 @@ function TeamColumn({ side, label, size, filled, names, own, searching, entered 
 	);
 }
 
+// US-7-T-3: Invite friends, beside the YOUR TEAM label. A short rectangle to fit
+// that row; the column ignores the mouse, so the button takes clicks back.
+const INVITE_BUTTON = `${FOCUS} lb-press pointer-events-auto inline-flex h-7 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[11px] font-semibold tracking-[0.04em] text-ink hover:enabled:bg-raised active:enabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40`;
+const DIALOG_BUTTON = `${FOCUS} lb-press inline-flex h-11 items-center justify-center rounded-[10px] px-4 text-sm font-semibold disabled:cursor-not-allowed`;
+const DIALOG_OUTLINE = `${DIALOG_BUTTON} border border-line text-ink hover:bg-raised`;
+
+function Dialog({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<div className="fixed inset-0 z-40 flex items-center justify-center bg-page/70 px-4">
+			<div role="dialog" aria-modal="true" aria-labelledby="ladder-dialog-title" className="lb-enter flex w-full max-w-sm flex-col gap-4 rounded-xl border border-line bg-surface p-6 shadow-lg">
+				<h2 id="ladder-dialog-title" className="m-0 text-lg font-bold">{title}</h2>
+				{children}
+			</div>
+		</div>
+	);
+}
+
+// US-7-T-3: the invite link for the player's party, ready to copy and send.
+function InviteDialog({ partyId, onClose }: { partyId: string | null; onClose: () => void }) {
+	const [copied, setCopied] = useState(false);
+	const link = partyId ? `${window.location.origin}/ladder?party=${partyId}` : '';
+	return (
+		<Dialog title="Invite friends">
+			<p className="m-0 text-sm text-muted">Send this link to a friend. Once they accept, they queue on your team.</p>
+			<input
+				readOnly
+				aria-label="Invite link"
+				value={link}
+				placeholder="Creating link…"
+				onFocus={(event) => event.currentTarget.select()}
+				className="h-11 w-full rounded-[10px] border border-line bg-raised px-3 font-mono text-sm text-ink"
+			/>
+			<div className="flex justify-end gap-3">
+				<button type="button" onClick={onClose} className={DIALOG_OUTLINE}>Done</button>
+				<button
+					type="button"
+					disabled={!partyId}
+					onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+					className={`${DIALOG_BUTTON} bg-primary text-on-primary disabled:opacity-40`}
+				>
+					{copied ? 'Copied' : 'Copy link'}
+				</button>
+			</div>
+		</Dialog>
+	);
+}
+
+// US-7-T-3: shown to a player who opened an invite link; they only join once they say so.
+function JoinPartyPrompt({ onAnswer }: { onAnswer: (_join: boolean) => void }) {
+	return (
+		<Dialog title="Join this party?">
+			<p className="m-0 text-sm text-muted">A friend invited you to queue on their team. If they&apos;re already waiting, you join their queue.</p>
+			<div className="flex justify-end gap-3">
+				<button type="button" onClick={() => onAnswer(false)} className={DIALOG_OUTLINE}>Not now</button>
+				<button type="button" autoFocus onClick={() => onAnswer(true)} className={`${DIALOG_BUTTON} bg-primary text-on-primary`}>Join party</button>
+			</div>
+		</Dialog>
+	);
+}
+
 function Ladder() {
 	const router = useRouter();
 	const { user } = useAuth();
-	const { socket, connected, queue, matched, error, connect } = useQueueSocket();
+	const { socket, connected, queue, party, matched, error, connect } = useQueueSocket();
 	const [size, setSize] = useState<QueueMode>('2v2');
+	const [inviting, setInviting] = useState(false);
+	// The party id from an invite link (?party=...), until the player answers.
+	const [invite, setInvite] = useState<string | null>(null);
+	const teammates = party?.members.filter((member) => member.userId !== user?.id) ?? [];
+	const partySize = teammates.length + 1;
+	// A party never picks a team size it doesn't fit in: it grows the size instead.
+	if (partySize > TEAM[size]) setSize(SIZES.find((option) => TEAM[option] >= partySize) ?? '3v3');
 	const [gamemode, setGamemode] = useState(GAMEMODES[0]);
 	const waitingIn = queue?.queue ?? null;
 	// QueueService takes the player out of the queue as it matches them, so the
@@ -219,7 +293,11 @@ function Ladder() {
 		if (!gameId) return;
 		// Both timers are set once, so a re-render never delays the game.
 		const show = setTimeout(() => setStartFor(gameId), FOUND_MS);
-		const open = setTimeout(() => routerRef.current.push(`/game/${gameId}`), FOUND_MS + START_MS);
+		const open = setTimeout(() => {
+			// So the result screen sends the player back to the Ladder (US-7-T-3).
+			markLadderGame(gameId);
+			routerRef.current.push(`/game/${gameId}`);
+		}, FOUND_MS + START_MS);
 		return () => {
 			clearTimeout(show);
 			clearTimeout(open);
@@ -230,12 +308,38 @@ function Ladder() {
 		connect();
 	}, [connect]);
 
+	useEffect(() => {
+		setInvite(new URLSearchParams(window.location.search).get('party'));
+	}, []);
+
+	function answerInvite(join: boolean) {
+		if (join && invite) socket?.emit('party:join', invite);
+		setInvite(null);
+		router.replace('/ladder');
+	}
+
+	function openInvite() {
+		if (!party) socket?.emit('party:create');
+		setInviting(true);
+	}
+
 	// Seats fill in the order the match is made: the player, their team, then the rivals.
 	const team = TEAM[shownSize];
-	// Before Play only the player sits in their team.
-	const waiting = matched ? team * 2 : busy ? Math.min(Math.max(queue?.counts[shownSize] ?? 1, 1), team * 2) : 1;
-	const mineFilled = Math.min(waiting, team);
+	// Before Play only the player and their party sit in their team.
+	const waiting = matched ? team * 2 : busy ? Math.min(Math.max(queue?.counts[shownSize] ?? 1, partySize), team * 2) : partySize;
+	const mineFilled = Math.min(Math.max(waiting, partySize), team);
+	// The party fills the player's team first, by name (US-7-T-3).
+	const myTeamNames = matched?.yourTeam ?? (teammates.length > 0 && you ? [you, ...teammates.map((member) => member.displayName)] : undefined);
 	const rivalsFilled = Math.max(waiting - team, 0);
+
+	// US-7-T-3: only the 2v2 and 3v3 queues have room for friends. It shows for
+	// the picked team size by default, not only once PLAY is pressed.
+	const inviteButton = TEAM[shownSize] > 1 ? (
+		<button type="button" aria-label="Invite friends" onClick={openInvite} disabled={Boolean(matched)} className={INVITE_BUTTON}>
+			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M19 8v6M16 11h6" /></svg>
+			Invite
+		</button>
+	) : undefined;
 
 	return (
 		<div className="relative flex flex-1 flex-col overflow-hidden">
@@ -267,7 +371,7 @@ function Ladder() {
 				</div>
 				{/* The team columns hang off the rank card: the first seat lines up with its top. */}
 				<div className="relative">
-					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={matched?.yourTeam} own={you} searching={busy} entered={entered} />
+					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={myTeamNames} own={you} searching={busy} entered={entered} action={inviteButton} />
 					<TeamColumn side="rivals" label="Rivals" size={team} filled={rivalsFilled} names={matched?.rivals} searching={busy} entered={entered} />
 					<section aria-label="Rank" className="relative flex flex-col items-center gap-5 rounded-[20px] bg-surface p-7">
 						{['top-0 left-0 border-t-2 border-l-2 rounded-tl-[20px]', 'top-0 right-0 border-t-2 border-r-2 rounded-tr-[20px]', 'bottom-0 left-0 border-b-2 border-l-2 rounded-bl-[20px]', 'right-0 bottom-0 border-r-2 border-b-2 rounded-br-[20px]'].map((corner) => (
@@ -318,7 +422,7 @@ function Ladder() {
 					<button
 						type="button"
 						onClick={() => socket?.emit('queue:join', size)}
-						disabled={!connected}
+						disabled={!connected || partySize > TEAM[size]}
 						className={`${FOCUS} lb-press lb-press-lift lb-enter h-[72px] w-full rounded-[14px] bg-primary text-[22px] font-black tracking-[0.24em] text-on-primary hover:enabled:brightness-105 active:enabled:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40`}
 					>
 						PLAY
@@ -327,6 +431,8 @@ function Ladder() {
 				{error && <div role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">{error.message}</div>}
 			</main>
 			{matched && startFor === matched.gameId && <MatchStart yourTeam={matched.yourTeam} rivals={matched.rivals} you={you} />}
+			{inviting && <InviteDialog partyId={party?.partyId ?? null} onClose={() => setInviting(false)} />}
+			{invite && !inviting && <JoinPartyPrompt onAnswer={answerInvite} />}
 		</div>
 	);
 }

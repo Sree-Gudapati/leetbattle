@@ -162,6 +162,7 @@ vi.mock('../app/game/socket-context', () => ({
 }));
 
 import GamePage from '../app/game/[gameId]/page';
+import { markLadderGame } from '../app/_shared/ladder-games';
 
 type TeamId = 'a' | 'b';
 
@@ -362,15 +363,22 @@ describe('game page match view', () => {
 		expect(within(screen.getAllByRole('banner')[0]).getByTestId('score-a').textContent).toBe('120');
 	});
 
-	it('US-6-T-8 updates the shown score when a new game state arrives', async () => {
+	it('US-6-T-8 updates the shown score when a new game state arrives', () => {
+		// The score counts up to its new value over 1.2s (US-4-T-6), one animation
+		// frame at a time. Only the frame clock is faked, so the test moves it past
+		// the count instead of waiting in real time (which timed out on a busy machine).
+		vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
 		configureConnectedGame({ scores: { a: 0, b: 0 } });
 		const { rerender } = render(<GamePage />);
 		configureConnectedGame({ scores: { a: 150, b: 0 } });
-
 		rerender(<GamePage />);
+		act(() => {
+			vi.advanceTimersByTime(2_000);
+		});
+		vi.useRealTimers();
 
-		// The score counts up to its new value over 0.6s (US-4-T-6), so wait for it to land.
-		expect(await screen.findByText('150', {}, { timeout: 3000 })).toBeTruthy();
+		// Team 1's score in the top bar (US-5-T-19) has landed on the new value.
+		expect(within(screen.getAllByRole('banner')[0]).getByTestId('score-a').textContent).toBe('150');
 	});
 });
 
@@ -775,6 +783,18 @@ describe('game page result', () => {
 		render(<GamePage />);
 
 		expect(screen.getByRole('link', { name: 'Play again' }).getAttribute('href')).toBe('/lobby');
+	});
+
+	// US-7-T-3 (criterion 17): a game the Ladder opened (it marks it, see
+	// app/_shared/ladder-games.ts) ends without Play again, since the player is
+	// sent back to the Ladder instead.
+	it('US-7-T-3 offers no Play again when the game came from the Ladder', () => {
+		markLadderGame('game-1');
+		configureEndedGame({ winner: 'a', reason: 'time' });
+		render(<GamePage />);
+		sessionStorage.clear();
+
+		expect(screen.queryByRole('link', { name: 'Play again' })).toBeNull();
 	});
 
 	it('colors the rival team\'s crowns in the rival team\'s color', () => {

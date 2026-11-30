@@ -91,6 +91,12 @@ function LobbyContent({ code }: { code: string }) {
 	}
 	// Only the match's players move to it; someone watching the lobby stays put.
 	const joiningMatch = Boolean((matchReadiness || gameStarted) && currentPlayer);
+	// The clash plays again for the next match.
+	if (!joiningMatch && clashDone) setClashDone(false);
+	// US-7-T-3: the game this page already opened. Next.js keeps the lobby alive
+	// (hidden) during the match, so coming back shows the old gameStarted until
+	// the new connection clears it; this stops the page opening that game again.
+	const openedGame = useRef<string | null>(null);
 
 	// The team clash plays once the match is on; the game page opens after it.
 	useEffect(() => {
@@ -104,7 +110,9 @@ function LobbyContent({ code }: { code: string }) {
 	}, [joiningMatch]);
 
 	useEffect(() => {
-		if (joiningMatch && gameStarted && clashDone) router.push(`/game/${gameStarted.gameId}`);
+		if (!joiningMatch || !gameStarted || !clashDone || openedGame.current === gameStarted.gameId) return;
+		openedGame.current = gameStarted.gameId;
+		router.push(`/game/${gameStarted.gameId}`);
 	}, [joiningMatch, gameStarted, clashDone, router]);
 
 	function send(event: string, payload?: unknown) {
