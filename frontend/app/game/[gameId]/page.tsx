@@ -275,7 +275,6 @@ function GameContent() {
 					before={rankChange.before}
 					after={rankChange.after}
 					won={myTeam !== undefined && result.winner === myTeam}
-					draw={result.winner === null}
 					teamSize={game ? Math.max(1, Math.round(game.players.length / 2)) : undefined}
 					onContinue={() => router.push('/ladder')}
 				/>

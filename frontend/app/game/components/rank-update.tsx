@@ -122,11 +122,12 @@ const hexagon = (r: number) => Array.from({ length: 6 }, (_, k) => {
 	return `${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`;
 }).join(' ');
 
-export default function RankUpdate({ before, after, won, draw = false, teamSize, onContinue }: {
+export default function RankUpdate({ before, after, won, teamSize, onContinue }: {
 	before: number;
 	after: number;
+	// There are no draws: a game with no winner is a no contest, which isn't
+	// rated, so it never reaches the rank update.
 	won: boolean;
-	draw?: boolean;
 	teamSize?: number;
 	onContinue: () => void;
 }) {
@@ -151,14 +152,14 @@ export default function RankUpdate({ before, after, won, draw = false, teamSize,
 	const nodes = LEAGUES.map((entry, index) => ({ ...entry, index })).filter(({ index }) => Math.abs(index - frame.view) < 2.6);
 	const first = nodes[0].index;
 	const last = nodes[nodes.length - 1].index;
-	const result = draw ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT';
+	const result = won ? 'VICTORY' : 'DEFEAT';
 	const rise = (v: number, by: number): CSSProperties => ({ opacity: v, transform: `translateY(${((1 - v) * by).toFixed(1)}px)` });
 
 	return (
 		<main className="relative flex flex-1 flex-col overflow-hidden px-6 pt-10 pb-12">
 			<div style={rise(out3(seg(0, 400)), -10)} className="mx-auto flex w-full max-w-[1180px] items-center justify-between">
 				<span className="text-[13px] font-extrabold tracking-[0.22em] text-muted">{teamSize ? `RANKED ${teamSize}v${teamSize}` : 'RANKED'}</span>
-				<span className={`text-[13px] font-extrabold tracking-[0.22em] ${won ? 'text-primary' : draw ? 'text-muted' : 'text-danger'}`}>{result}</span>
+				<span className={`text-[13px] font-extrabold tracking-[0.22em] ${won ? 'text-primary' : 'text-danger'}`}>{result}</span>
 			</div>
 
 			{/* The road: the track, then the leagues on it. */}

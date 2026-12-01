@@ -61,6 +61,7 @@ Diamond is now the top league, above Platinum (AuthService's league table change
 ## The rank-update screen
 - It should say VICTORY after a win
 - It should say DEFEAT after a loss
+- (No DRAW: since draws were removed (#214), a game with no winner is a no contest and isn't rated, so it has no rank update)
 - Continue should call onContinue
 - With reduced motion it should show the final rating straight away
 
