@@ -17,10 +17,10 @@ Out of scope:
 ## Specs
 (service/LobbyService)
 - Create boilerplate for supporting a REST server (copy from Code or GameService)
-- Create an endpoint GET /lobby/{id} that can fetches a lobby websocket url from a code. If the lobby does not exist, send 404
+- Create an endpoint GET /lobby/join/[code] that verifies if a lobby exists. If the lobby does not exist, send 404
 {frontend/app/lobby}
 - A new route should be included that displays the lobby page for a specific lobby code (eg lobby/1234)
-- Navigating to any route with a code should hit GET /lobby/{id}
+- Navigating to any route with a code should hit GET /lobby/join/[code]
 - Any route that returns an error should immediately navigate to the home page
 (frontend/app/join)
 - Create a page that contians a text box that supports a 4 character code and a submit button
