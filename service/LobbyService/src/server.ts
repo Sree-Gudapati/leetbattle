@@ -1,8 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from 'socket.io';
 import type { Namespace, Socket } from 'socket.io';
+import { createApp } from './app';
 import { authenticateToken } from './auth';
 import type { AuthenticatedUser } from './auth';
 import { LobbyError, LobbyState } from './lobby-state';
@@ -170,72 +170,22 @@ export function createLobbyService(options: ServerOptions = {}) {
 		if (room.lobby.snapshot().playerCount === 0 && !room.matchStarted && room.matchEndsAt === null) closeLobby(room);
 	};
 
-	// POST /lobby: hosts a new lobby for the player in the login token and
-	// answers with its code. The creator is the host and the first member,
-	// counted as not connected until their socket arrives.
-	const hostLobby = async (request: IncomingMessage, response: ServerResponse) => {
-		let user: AuthenticatedUser;
-		try {
-			user = await authenticateToken(request.headers.authorization?.replace(/^Bearer /, ''));
-		} catch {
-			return sendJson(response, 401, { error: 'unauthorized' });
-		}
-		if (roomOf(user.id)) return sendJson(response, 409, { error: 'already-in-lobby' });
-		// A taken code writes nothing, so draw again. Taking the free code in the
-		// same step as the check is what stops two lobbies drawing the same one.
-		let room: LobbyRoom | undefined;
-		for (let attempt = 0; attempt < maxCodeAttempts && !room; attempt += 1) {
+	// Draws a code and claims it in the same step, so two concurrent hosts
+	// can't both be handed the same one; a taken code writes nothing, so the
+	// loop draws again. Gives up once maxCodeAttempts is reached.
+	const createRoom = (): LobbyRoom | undefined => {
+		for (let attempt = 0; attempt < maxCodeAttempts; attempt += 1) {
 			const code = drawCode();
 			if (lobbies.has(code)) continue;
 			const created: LobbyRoom = { code, lobby: undefined as unknown as LobbyState, countdownStartedAt: null, matchStarted: false, matchEndsAt: null };
 			created.lobby = new LobbyState(options.disconnectGraceMs, () => onLobbyChange(created), options.store, code);
 			lobbies.set(code, created);
-			room = created;
+			return created;
 		}
-		if (!room) return sendJson(response, 503, { error: 'no-free-code' });
-		await room.lobby.addHost(user.id, user.email.split('@')[0].slice(0, 24));
-		return sendJson(response, 201, { code: room.code });
+		return undefined;
 	};
 
-	// Marks a response as readable by the frontend when the request comes from
-	// one of its origins; answers whether it did.
-	const allowFrontendOrigin = (request: IncomingMessage, response: ServerResponse) => {
-		const origin = request.headers.origin;
-		if (!origin || !origins.includes(origin)) return false;
-		response.setHeader('Access-Control-Allow-Origin', origin);
-		response.setHeader('Vary', 'Origin');
-		return true;
-	};
-
-	const httpServer = createServer((request, response) => {
-		if (request.url === '/health') {
-			sendJson(response, 200, { service: 'lobby-service', status: 'ok' });
-			return;
-		}
-		// The browser asks before a cross-origin POST with an Authorization header
-		// (a CORS preflight). Only the frontend's own origins, the same list
-		// Socket.IO allows, are told yes; any other origin gets no CORS headers.
-		if (request.method === 'OPTIONS' && request.url === '/lobby') {
-			if (allowFrontendOrigin(request, response)) {
-				response.setHeader('Access-Control-Allow-Methods', 'POST');
-				response.setHeader('Access-Control-Allow-Headers', 'Authorization');
-			}
-			response.writeHead(204);
-			response.end();
-			return;
-		}
-		if (request.method === 'POST' && request.url === '/lobby') {
-			// The browser checks the real response too before the page can read it.
-			allowFrontendOrigin(request, response);
-			hostLobby(request, response).catch((error: unknown) => {
-				console.error('[lobby-service] could not host a lobby', error);
-				sendJson(response, 500, { error: 'internal-error' });
-			});
-			return;
-		}
-		response.writeHead(404);
-		response.end();
-	});
+	const httpServer = createServer(createApp(origins, { roomOf, createRoom }));
 	const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST'] } });
 	const lobbyNamespaces = io.of(LOBBY_NAMESPACE);
 
@@ -360,11 +310,6 @@ export function createLobbyService(options: ServerOptions = {}) {
 
 function drawLobbyCode(): string {
 	return Array.from({ length: LOBBY_CODE_LENGTH }, () => LOBBY_CODE_ALPHABET[randomInt(LOBBY_CODE_ALPHABET.length)]).join('');
-}
-
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
-	response.writeHead(status, { 'Content-Type': 'application/json' });
-	response.end(JSON.stringify(body));
 }
 
 function emitError(socket: Socket, error: unknown): void {
