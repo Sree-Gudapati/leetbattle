@@ -10,7 +10,7 @@ vi.mock('../app/login/context', () => ({
 	useAuth: () => ({ user: fakeUser, logout: vi.fn(), isLoading: false }),
 }));
 
-import JoinPage from '../app/join/page';
+import JoinPage from '../app/lobby/page';
 import { LOBBY_SERVICE_URL } from '../app/lobby/host-lobby';
 
 beforeEach(() => {

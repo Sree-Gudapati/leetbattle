@@ -37,3 +37,30 @@ export function createHostLobby(deps: HostLobbyDeps) {
 		}
 	};
 }
+
+// US-9-T-2: a lobby code is always four alphanumeric characters; anything
+// else can never belong to a lobby, so it is refused before any lookup.
+const JOIN_CODE_SHAPE = /^[A-Za-z0-9]{4}$/;
+
+export interface GetJoinLobbyDeps {
+	lobbyExists: (_code: string) => boolean;
+}
+
+export function createGetJoinLobby(deps: GetJoinLobbyDeps) {
+	return function getJoinLobby(req: Request, res: Response, next: NextFunction): void {
+		try {
+			const { code } = req.params;
+			if (!JOIN_CODE_SHAPE.test(code)) {
+				res.status(400).json({ error: 'malformed-code' });
+				return;
+			}
+			if (!deps.lobbyExists(code)) {
+				res.status(404).json({ error: 'unknown-lobby' });
+				return;
+			}
+			res.status(200).json({ code });
+		} catch (err) {
+			next(err);
+		}
+	};
+}

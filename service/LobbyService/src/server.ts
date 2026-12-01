@@ -185,7 +185,9 @@ export function createLobbyService(options: ServerOptions = {}) {
 		return undefined;
 	};
 
-	const httpServer = createServer(createApp(origins, { roomOf, createRoom }));
+	const lobbyExists = (code: string) => lobbies.has(code);
+
+	const httpServer = createServer(createApp(origins, { roomOf, createRoom, lobbyExists }));
 	const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST'] } });
 	const lobbyNamespaces = io.of(LOBBY_NAMESPACE);
 
