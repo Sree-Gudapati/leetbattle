@@ -4,6 +4,7 @@ import type { Mock } from 'vitest';
 import { request } from './setup';
 import { TEST_SECRET, fakeCodeServiceFetch, loginTokenFor, sixReadyPlayers } from './fixtures';
 import { pool } from '../src/db';
+import { GAME_DURATION_MS, MATCH_FORMAT } from '../src/service';
 
 // Matches the CODE_SERVICE_URL fallback in src/service.ts (CodeService's own
 // default port - see service/CodeService/src/index.ts).
@@ -87,6 +88,24 @@ describe('PUT /game', () => {
 			.put('/game')
 			.send({ players: sixReadyPlayers() });
 		expect(typeof res.body.gameId).toBe('string');
+	});
+
+	// US-9-T-1 (AC 10): LobbyService holds a lobby's code until 5 minutes after
+	// its match ends, so a late friend is told the match started instead of
+	// "unknown lobby". The real end isn't known yet when PUT /game answers: the
+	// 20 minute clock only starts after the join wait, bans, ban reveal and
+	// picks, and any of those can finish early. So endsAt is the latest the
+	// match can end. Too early would free the code mid-match; too late only
+	// holds it a little longer, so this checks a lower bound (which also keeps
+	// it immune to timing jitter).
+	it('US-9-T-1 answers with an endsAt no earlier than the latest moment the match can end', async () => {
+		const longestMatchMs = MATCH_FORMAT.joinWaitMs + MATCH_FORMAT.banWindowMs
+			+ MATCH_FORMAT.banRevealMs + MATCH_FORMAT.pickWindowMs + GAME_DURATION_MS;
+		const before = Date.now();
+		const res = await request
+			.put('/game')
+			.send({ players: sixReadyPlayers() });
+		expect(res.body.endsAt).toBeGreaterThanOrEqual(before + longestMatchMs);
 	});
 
 	it('rejects a request with no body as malformed', async () => {

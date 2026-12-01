@@ -50,7 +50,11 @@ vi.mock('../app/game/socket-context', () => ({
 	useGameSocket: () => mocks.useGameSocket(),
 }));
 
-import LobbyPage from '../app/lobby/page';
+// Updated for US-9-T-1: the arena moved from /lobby to /lobby/<code>
+// (app/lobby/lobby-room.tsx, rendered by app/lobby/[code]/page.tsx), so these
+// tests render it for the ABCD lobby. /lobby itself no longer holds a lobby.
+import LobbyRoom from '../app/lobby/lobby-room';
+const LobbyPage = () => <LobbyRoom code="ABCD" />;
 import GamePage from '../app/game/[gameId]/page';
 import BanScreen from '../app/game/components/ban-screen';
 import PickScreen from '../app/game/components/pick-screen';

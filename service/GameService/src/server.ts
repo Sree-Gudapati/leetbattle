@@ -7,7 +7,6 @@ import { pool } from './db';
 import { findGame, forgetGame, GAME_DURATION_MS, gradeSubmission, MATCH_FORMAT, onGameCreated, serializeGame, teamRoster, teamSizeOf, TEAMS } from './service';
 import type { GamePlayerState, GameState, Grading, TeamChatMessage, TeamId, Workspace } from './service';
 
-const DEFAULT_JOIN_WAIT_MS = 5_000;
 const DEFAULT_RECONNECT_GRACE_MS = 30_000;
 const DEFAULT_SUBMIT_COOLDOWN_MS = 5_000;
 const MAX_CHAT_LENGTH = 500;
@@ -186,7 +185,7 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 		.split(',')
 		.map((origin) => origin.trim())
 		.filter(Boolean);
-	const joinWaitMs = options.joinWaitMs ?? DEFAULT_JOIN_WAIT_MS;
+	const joinWaitMs = options.joinWaitMs ?? MATCH_FORMAT.joinWaitMs;
 	const reconnectGraceMs = options.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
 	const submitCooldownMs = options.submitCooldownMs ?? DEFAULT_SUBMIT_COOLDOWN_MS;
 	const banWindowMs = options.banWindowMs ?? MATCH_FORMAT.banWindowMs;
