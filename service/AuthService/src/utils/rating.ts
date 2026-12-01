@@ -7,12 +7,13 @@ export const STARTING_RATING = 50;
 const MIN_RATING = 1;
 const K = 32;
 
-// The lowest rating in each league, highest first.
+// The lowest rating in each league, highest first. Diamond is the top league,
+// above Platinum (rank emblems), and has no divisions.
 const LEAGUES: [number, string][] = [
-	[2000, 'Platinum'],
-	[1500, 'Diamond III'],
-	[1250, 'Diamond II'],
-	[1000, 'Diamond I'],
+	[2000, 'Diamond'],
+	[1500, 'Platinum III'],
+	[1250, 'Platinum II'],
+	[1000, 'Platinum I'],
 	[800, 'Gold III'],
 	[700, 'Gold II'],
 	[600, 'Gold I'],
@@ -29,7 +30,7 @@ export function leagueFor(rating: number): string {
 }
 
 // US-7-T-5: where the player's league starts, and the league above it
-// (null in Platinum), for the profile's progress bar.
+// (null in Diamond), for the profile's progress bar.
 const leagueIndex = (rating: number) => {
 	const index = LEAGUES.findIndex(([floor]) => rating >= floor);
 	return index === -1 ? LEAGUES.length - 1 : index;

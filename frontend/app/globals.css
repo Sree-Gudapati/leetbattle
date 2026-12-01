@@ -1404,7 +1404,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 }
 @keyframes lb-pc-shine { 0% { background-position: 150% 0; } 60%, 100% { background-position: -100% 0; } }
 .lb-pc-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--lb-muted); }
-.lb-pc-ends span { display: inline-flex; align-items: baseline; gap: 10px; }
+.lb-pc-ends > span { display: inline-flex; align-items: center; gap: 10px; }
 .lb-pc-ends b { font-weight: 600; color: var(--lb-ink); }
 
 /* Last 10 matches: the only part of the column that grows and shrinks. */

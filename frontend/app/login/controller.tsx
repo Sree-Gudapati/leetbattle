@@ -31,6 +31,8 @@ export interface User {
 
 // One ranked match on the profile's "Last 10 matches" line.
 export interface RecentMatch {
+	// Rank emblems: the game it was, so the game screen can find its rating change.
+	gameId?: string;
 	result: 'W' | 'L' | 'D';
 	// The rating change from this match, and the rating after it.
 	change: number;
@@ -40,7 +42,7 @@ export interface RecentMatch {
 	playedAt: string;
 }
 
-// The league after the player's, and the rating it starts at (null in Platinum).
+// The league after the player's, and the rating it starts at (null in Diamond).
 export interface NextLeague {
 	name: string;
 	at: number;

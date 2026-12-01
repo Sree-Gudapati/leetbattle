@@ -136,7 +136,14 @@ describe('US-7-T-5 league bounds in GET /me', () => {
 		expect((await profileOf(player)).nextLeague).toEqual({ name: 'Gold II', at: 700 });
 	});
 
-	// Platinum is the top league, so there is nothing next.
+	// Rank emblems: Diamond is now above Platinum, so Platinum III leads to Diamond.
+	it('rank emblems: returns nextLeague Diamond at 2000 for a rating of 1999', async () => {
+		const player = await signUp();
+		await setRating(player, 1999);
+		expect((await profileOf(player)).nextLeague).toEqual({ name: 'Diamond', at: 2000 });
+	});
+
+	// Diamond is the top league, so there is nothing next.
 	it('US-7-T-5 returns nextLeague null for a rating of 2000', async () => {
 		const player = await signUp();
 		await setRating(player, 2000);

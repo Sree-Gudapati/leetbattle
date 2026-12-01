@@ -45,6 +45,7 @@ interface UserRow {
 }
 
 interface MatchRow {
+	game_id: string;
 	result: 'W' | 'L' | 'D';
 	change: number;
 	rating_after: number;
@@ -57,12 +58,14 @@ interface MatchRow {
 async function recentMatchesOf(userId: string) {
 	const result = await pool.query<MatchRow>(
 		`SELECT * FROM (
-			SELECT id, result, change, rating_after, team_size, played_at FROM match_history
+			SELECT id, game_id, result, change, rating_after, team_size, played_at FROM match_history
 			WHERE user_id = $1 ORDER BY played_at DESC, id DESC LIMIT 10
 		 ) recent ORDER BY played_at, id`,
 		[userId],
 	);
 	return result.rows.map((row) => ({
+		// Rank emblems: lets the game screen find the change from the match it just showed.
+		gameId: row.game_id,
 		result: row.result,
 		change: row.change,
 		ratingAfter: row.rating_after,

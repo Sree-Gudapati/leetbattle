@@ -127,9 +127,10 @@ describe('US-7-T-5 the own profile page (AC7)', () => {
 		expect(within(card()).getByText('Ranked').previousElementSibling?.textContent).toBe('LeetBattle');
 	});
 
-	it('US-7-T-5 shows the league name on the card', () => {
+	// Rank emblems: the card shows the league's emblem, named after the league.
+	it('US-7-T-5 shows the league emblem on the card', () => {
 		openOwn();
-		expect(within(card()).getByText('Gold I')).toBeTruthy();
+		expect(within(card()).getByRole('img', { name: 'Gold I' })).toBeTruthy();
 	});
 
 	// The visible rating is an odometer (hidden from screen readers); this is its text.
@@ -169,14 +170,14 @@ describe('US-7-T-5 the own profile page (AC7)', () => {
 		expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('84');
 	});
 
-	// Platinum has no next league.
-	it('US-7-T-5 reads "Top league" at the right end in Platinum', () => {
-		openOwn({ rating: 2100, league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	// Diamond is the top league (rank emblems: it used to be Platinum), so it has no next league.
+	it('US-7-T-5 reads "Top league" at the right end in Diamond', () => {
+		openOwn({ rating: 2100, league: 'Diamond', leagueMin: 2000, nextLeague: null });
 		expect(screen.getByTestId('league-to').textContent).toBe('Top league');
 	});
 
-	it('US-7-T-5 shows a full bar in Platinum', () => {
-		openOwn({ rating: 2100, league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	it('US-7-T-5 shows a full bar in Diamond', () => {
+		openOwn({ rating: 2100, league: 'Diamond', leagueMin: 2000, nextLeague: null });
 		expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
 	});
 
