@@ -19,7 +19,8 @@ const stillMotion = () => typeof window !== 'undefined' && typeof window.matchMe
 
 interface Tilt { rx: number; ry: number; gx: number; gy: number }
 
-export default function ShinyEmblem({ league, size, decorative, testId }: { league: string; size: number; decorative?: boolean; testId?: string }) {
+// `className` sizes it from CSS instead of `size` (the profile scales it with the window).
+export default function ShinyEmblem({ league, size, decorative, testId, className }: { league: string; size: number; decorative?: boolean; testId?: string; className?: string }) {
 	const [tilt, setTilt] = useState<Tilt | null>(null);
 	const shine = 0.2 + (leagueIndex(league) / (LEAGUES.length - 1)) * 0.8;
 	const rgb = LIGHT[tierOf(league)];
@@ -33,8 +34,7 @@ export default function ShinyEmblem({ league, size, decorative, testId }: { leag
 	const gx = tilt?.gx ?? 35;
 	const gy = tilt?.gy ?? 25;
 	const style: CSSProperties = {
-		width: size,
-		height: size,
+		...(className ? {} : { width: size, height: size }),
 		transform: `perspective(700px) rotateX(${(tilt?.rx ?? 0).toFixed(2)}deg) rotateY(${(tilt?.ry ?? 0).toFixed(2)}deg)${tilt ? ' scale(1.04)' : ''}`,
 		transition: tilt ? 'transform 80ms linear' : 'transform 600ms cubic-bezier(.2,.9,.3,1.2)',
 	};
@@ -44,7 +44,7 @@ export default function ShinyEmblem({ league, size, decorative, testId }: { leag
 		background: `radial-gradient(circle at ${gx.toFixed(1)}% ${gy.toFixed(1)}%, rgba(255,255,255,${(0.7 * shine).toFixed(2)}), rgba(${rgb},${(0.2 * shine).toFixed(2)}) 14%, transparent 30%)`,
 	};
 	return (
-		<div data-testid={testId} className="lb-shiny relative" style={style} onPointerMove={move} onPointerLeave={() => setTilt(null)}>
+		<div data-testid={testId} className={`lb-shiny relative ${className ?? ''}`} style={style} onPointerMove={move} onPointerLeave={() => setTilt(null)}>
 			<RankEmblem league={league} size={size} decorative={decorative} />
 			<div aria-hidden="true" className="pointer-events-none absolute inset-0 mix-blend-screen transition-opacity duration-300" style={light} />
 		</div>

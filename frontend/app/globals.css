@@ -1154,7 +1154,8 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-screen { position: relative; isolation: isolate; min-height: 100dvh; }
 @media (min-width: 861px) { .lb-pc-screen { height: 100dvh; overflow: hidden; } }
 .lb-pc-wrap {
-  --lb-pc-pad-y: clamp(40px, 10vh, 120px);
+  /* US-10-T-11: shrinks on short windows so the page stays one screen; tall windows keep their space. */
+  --lb-pc-pad-y: clamp(24px, calc(16vh - 70px), 120px);
   --lb-pc-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --lb-pc-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   position: relative; flex: 1; min-height: 0; width: 100%;
@@ -1252,7 +1253,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-brand { font-weight: 900; letter-spacing: -0.02em; font-size: 15px; }
 .lb-pc-avatar-spot { position: relative; margin: 7% auto 0; transform: translateZ(60px); transform-style: preserve-3d; z-index: 5; }
 .lb-pc-avatar {
-  width: clamp(120px, min(13vw, 24vh), 220px); height: clamp(120px, min(13vw, 24vh), 220px); border-radius: 50%; border: 0; position: relative; overflow: hidden;
+  width: clamp(96px, min(13vw, calc(30vh - 70px)), 220px); height: clamp(96px, min(13vw, calc(30vh - 70px)), 220px); border-radius: 50%; border: 0; position: relative; overflow: hidden;
   display: grid; place-items: center; color: var(--lb-pc-metal);
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--lb-pc-metal) 30%, var(--lb-raised)), var(--lb-raised) 70%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-pc-metal) 35%, transparent), 0 18px 40px -18px rgb(0 0 0 / 0.8);
@@ -1300,7 +1301,11 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 @keyframes lb-pc-pop { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
 
 .lb-pc-card-name { margin-top: 7%; text-align: center; font-size: clamp(30px, 3vw, 48px); font-weight: 900; letter-spacing: -0.05em; line-height: 1; overflow-wrap: anywhere; transform: translateZ(40px); }
-.lb-pc-card-league { text-align: center; margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-pc-metal); transform: translateZ(40px); }
+.lb-pc-card-league { text-align: center; margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-pc-metal); transform: translateZ(40px); }
+/* US-10-T-11: the rank emblems size with the window's height, so the profile stays one screen. */
+.lb-pc-card-emblem { display: block; margin-inline: auto; width: clamp(44px, 8vh, 108px); height: clamp(44px, 8vh, 108px); }
+.lb-pc-league-emblem { flex: none; width: clamp(48px, 8vh, 88px); height: clamp(48px, 8vh, 88px); }
+.lb-pc-league-emblem svg { display: block; width: 100%; height: 100%; }
 .lb-pc-card-rating { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateZ(50px); }
 .lb-pc-card-rating .lb-pc-odo { font-size: clamp(56px, min(6vw, 10vh), 96px); font-weight: 800; }
 .lb-pc-card-record { margin-top: 18px; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid color-mix(in srgb, var(--lb-pc-metal) 22%, var(--lb-line)); padding-top: 16px; transform: translateZ(30px); }

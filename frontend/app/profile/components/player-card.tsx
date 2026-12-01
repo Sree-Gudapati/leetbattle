@@ -226,7 +226,7 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 					)}
 					<p className="lb-pc-card-name">{shownName(profile)}</p>
 					{/* Rank emblems: the league's emblem, named after the league for screen readers. */}
-					<div className="lb-pc-card-league"><RankEmblem league={profile.league ?? 'Bronze I'} size={140} /></div>
+					<div className="lb-pc-card-league"><RankEmblem league={profile.league ?? 'Bronze I'} size={96} className="lb-pc-card-emblem" /></div>
 					<div className="lb-pc-card-rating">
 						<span className="lb-pc-cap">Rating</span>
 						<Odometer value={profile.rating ?? 0} />

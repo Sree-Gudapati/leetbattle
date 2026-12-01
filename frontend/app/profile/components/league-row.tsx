@@ -71,7 +71,7 @@ export default function LeagueRow({ profile }: { profile: PublicProfile }) {
 			<div className="lb-pc-league-head">
 				{/* Rank emblems: the shiny emblem beside the league's name. */}
 				<div className="flex items-center gap-5">
-					<ShinyEmblem league={league} size={128} decorative />
+					<ShinyEmblem league={league} size={88} decorative className="lb-pc-league-emblem" />
 					<span className="lb-pc-league-name"><LeagueName league={league} move={move} /></span>
 				</div>
 				<div className="lb-pc-rating-big">
@@ -88,8 +88,8 @@ export default function LeagueRow({ profile }: { profile: PublicProfile }) {
 			</div>
 			<div className="lb-pc-ends">
 				{/* Rank emblems: each end shows its league's emblem; the name stays for screen readers. */}
-				<span data-testid="league-from"><RankEmblem league={league} size={48} decorative /><span className="sr-only">{league}</span> <b>{min}</b></span>
-				<span data-testid="league-to">{next ? <><span className="sr-only">{next.name}</span> <b>{next.at}</b><span className="opacity-55"><RankEmblem league={next.name} size={48} decorative /></span></> : 'Top league'}</span>
+				<span data-testid="league-from"><RankEmblem league={league} size={30} decorative /><span className="sr-only">{league}</span> <b>{min}</b></span>
+				<span data-testid="league-to">{next ? <><span className="sr-only">{next.name}</span> <b>{next.at}</b><span className="opacity-55"><RankEmblem league={next.name} size={30} decorative /></span></> : 'Top league'}</span>
 			</div>
 			{toast && (
 				<div key={toast.n} role="status" data-testid="promotion-toast" className="lb-pc-toast">
