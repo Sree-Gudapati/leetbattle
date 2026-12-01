@@ -1303,7 +1303,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-card-league { text-align: center; margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-pc-metal); transform: translateZ(40px); }
 .lb-pc-card-rating { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateZ(50px); }
 .lb-pc-card-rating .lb-pc-odo { font-size: clamp(56px, min(6vw, 10vh), 96px); font-weight: 800; }
-.lb-pc-card-record { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid color-mix(in srgb, var(--lb-pc-metal) 22%, var(--lb-line)); padding-top: 16px; transform: translateZ(30px); }
+.lb-pc-card-record { margin-top: 18px; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid color-mix(in srgb, var(--lb-pc-metal) 22%, var(--lb-line)); padding-top: 16px; transform: translateZ(30px); }
 .lb-pc-card-record div { text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .lb-pc-card-record b { font-size: clamp(20px, 1.7vw, 26px); font-weight: 800; }
 
@@ -1344,7 +1344,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-small:hover { background: var(--lb-raised); }
 .lb-pc-small.lb-pc-save:hover { background: var(--lb-primary); filter: brightness(1.06); }
 
-.lb-pc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); }
+.lb-pc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); }
 @media (max-width: 520px) { .lb-pc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lb-pc-stat {
   position: relative; padding: clamp(10px, 1.4vh, 16px) 12px; border-radius: 8px; background: color-mix(in srgb, var(--lb-surface) 70%, transparent);
@@ -1439,7 +1439,6 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-seg { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .lb-pc-seg.W { stroke: var(--lb-primary); }
 .lb-pc-seg.L { stroke: var(--lb-danger); }
-.lb-pc-seg.D { stroke: var(--lb-muted); }
 /* Each segment draws itself in (pathLength is 1); backwards, so it rests drawn. */
 .lb-pc-seg-draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: lb-pc-draw 0.32s linear backwards; }
 @keyframes lb-pc-draw { from { stroke-dashoffset: 1; } }

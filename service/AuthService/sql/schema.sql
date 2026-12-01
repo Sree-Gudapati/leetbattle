@@ -29,7 +29,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower ON users (lower(email));
 
 -- US-7-T-1: each player's rating (everyone starts at 50, in Bronze I) and
--- their match record. Draws are games_played - games_won - games_lost.
+-- their match record. There are no draws, so games_played = games_won + games_lost.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS rating INT NOT NULL DEFAULT 50;
 -- A database that already has the column (with the earlier default of 100)
 -- starts new players at 50 too.
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS match_history (
   id            BIGSERIAL PRIMARY KEY,
   user_id       UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   game_id       TEXT NOT NULL,
-  result        TEXT NOT NULL CHECK (result IN ('W', 'L', 'D')),
+  result        TEXT NOT NULL CHECK (result IN ('W', 'L')),
   change        INT NOT NULL,
   rating_after  INT NOT NULL,
   team_size     INT NOT NULL,
@@ -63,3 +63,8 @@ CREATE INDEX IF NOT EXISTS match_history_user_played ON match_history (user_id, 
 DELETE FROM match_history AS later USING match_history AS first
   WHERE later.user_id = first.user_id AND later.game_id = first.game_id AND later.id > first.id;
 CREATE UNIQUE INDEX IF NOT EXISTS match_history_user_game ON match_history (user_id, game_id);
+
+-- Draws were removed (level scores at time go to the team that got there
+-- first; a 0-0 is a no contest that isn't rated). A database from before that
+-- is brought up to date by src/no-draws.ts when AuthService starts, not here:
+-- seed-demo and the tests re-run this file, and it must never reset records.

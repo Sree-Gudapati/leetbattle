@@ -10,7 +10,7 @@
 //  - In a 1v1, the entry's teamSize should be 1
 //  - In a 2v2, the entry's teamSize should be 2
 //  - The loser of a 1v1 should have an entry with result 'L'
-//  - After a draw, the entry's result should be 'D'
+//  - (Draws were removed) A report with no winner should add no entry
 //  - After 12 reported matches, only 10 entries should be returned
 //  - After 12 reported matches, the entries should be the last 10, oldest first (the first returned is the 3rd match)
 //  - GET /users/:id should also return the player's recentMatches
@@ -136,9 +136,9 @@ describe('US-7-T-5 a reported match is recorded in recentMatches', () => {
 		expect((await recentOf(b))[0].result).toBe('L');
 	});
 
-	it('US-7-T-5 records a draw as D', async () => {
+	it('adds no entry for a report with no winner', async () => {
 		const { a } = await oneVsOne(null);
-		expect((await recentOf(a))[0].result).toBe('D');
+		expect((await recentOf(a)).length).toBe(0);
 	});
 });
 

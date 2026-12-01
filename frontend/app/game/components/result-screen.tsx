@@ -116,7 +116,7 @@ function BackToLadder({ onDone }: { onDone?: () => void }) {
 }
 
 // The end of the match. myTeam is the viewer's team (undefined when they
-// aren't one of the players), so a draw or an onlooker gets neither Victory!
+// aren't one of the players), so a no contest or an onlooker gets neither Victory!
 // nor Defeat, just who won.
 // A ladder game (`ladder`) has no Play again: the player goes back to the Ladder.
 export default function ResultScreen({ result, myTeam, scores, players, pool, solved, ladder = false, onLadderDone }: {
@@ -132,7 +132,8 @@ export default function ResultScreen({ result, myTeam, scores, players, pool, so
 }) {
 	const winner = result.winner;
 	const won = winner !== null && winner === myTeam;
-	const word = winner === null ? 'Draw' : myTeam ? (won ? 'Victory!' : 'Defeat') : null;
+	// No winner means a no contest (a 0-0 at time); there are no draws.
+	const word = winner === null ? 'No contest' : myTeam ? (won ? 'Victory!' : 'Defeat') : null;
 	const teams = teamsFor(myTeam);
 	const winnerTeam = teams.find((team) => team.id === winner);
 

@@ -19,6 +19,12 @@ const run = async (file: string) => {
 	}
 };
 
+// Re-applies sql/schema.sql alone (no data.sql), the way an existing database
+// is updated: it must be safe to run again over data that's already there.
+const applySchema = async () => {
+	await run(path.join(path.resolve(__dirname, '../sql'), 'schema.sql'));
+};
+
 const reset = async () => {
 	const sqlDir = path.resolve(__dirname, '../sql');
 
@@ -26,4 +32,4 @@ const reset = async () => {
 	await run(path.join(sqlDir, 'data.sql'));
 };
 
-export { reset, shutdown };
+export { applySchema, reset, shutdown };

@@ -90,10 +90,11 @@ export interface GameState {
 	solved: Record<TeamId, string[]>; // task ids each team has solved (US-4-T-6)
 }
 
-// What GameService sends once on `game:ended`. winner is null for a draw.
+// What GameService sends once on `game:ended`. winner is null only for a no contest.
 export interface GameResult {
 	winner: TeamId | null;
-	reason: 'forfeit' | 'disconnect' | 'time' | 'solved';
+	// 'no-contest': time ran out at 0-0, so there is no winner (there are no draws).
+	reason: 'forfeit' | 'disconnect' | 'time' | 'solved' | 'no-contest';
 }
 
 export interface GameError {

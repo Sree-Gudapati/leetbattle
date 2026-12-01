@@ -17,7 +17,6 @@ export interface User {
 	league?: string;
 	wins?: number;
 	losses?: number;
-	draws?: number;
 	// US-7-T-5: the player card. `picture` is a data: URL, or null for the icon.
 	icon?: string;
 	description?: string;
@@ -33,7 +32,7 @@ export interface User {
 export interface RecentMatch {
 	// Rank emblems: the game it was, so the game screen can find its rating change.
 	gameId?: string;
-	result: 'W' | 'L' | 'D';
+	result: 'W' | 'L';
 	// The rating change from this match, and the rating after it.
 	change: number;
 	ratingAfter: number;

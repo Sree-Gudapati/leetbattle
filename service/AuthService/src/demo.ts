@@ -14,11 +14,11 @@ export const DEMO = {
 	rating: 2046,
 	gamesPlayed: 120,
 	gamesWon: 78,
-	gamesLost: 39,
+	gamesLost: 42,
 };
 
 export interface DemoMatch {
-	result: 'W' | 'L' | 'D';
+	result: 'W' | 'L';
 	change: number;
 	ratingAfter: number;
 	teamSize: number;
@@ -26,13 +26,13 @@ export interface DemoMatch {
 }
 
 // Oldest first: [result, change, team size, hours before now].
-const SCRIPT: ['W' | 'L' | 'D', number, number, number][] = [
+const SCRIPT: ['W' | 'L', number, number, number][] = [
 	['W', 15, 1, 94],
 	['L', -13, 2, 90],
 	['W', 17, 3, 71],
 	['W', 14, 1, 69],
 	['L', -16, 2, 50],
-	['D', 2, 2, 47],
+	['L', -14, 2, 47],
 	['W', 19, 1, 26],
 	['L', -12, 3, 23],
 	['W', 18, 2, 5],

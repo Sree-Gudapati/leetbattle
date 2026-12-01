@@ -38,7 +38,8 @@ interface SocketData {
 	player: GamePlayerState;
 }
 
-export type EndReason = 'forfeit' | 'disconnect' | 'time' | 'solved';
+// 'no-contest': time ran out with no way to pick a winner (a 0-0); nobody is rated.
+export type EndReason = 'forfeit' | 'disconnect' | 'time' | 'solved' | 'no-contest';
 
 // What a player sends on `game:submit`.
 interface Submission {
@@ -99,7 +100,7 @@ type UnpickResponse = { ok: true } | { error: 'not-picking' | 'unknown-problem' 
 // The answer to `game:submit`: CodeService's grading, or why it was refused.
 type SubmitResponse = Grading | { error: 'not-playing' | 'unknown-problem' | 'team-busy' | 'cooldown' | 'grading-failed' };
 
-// Sent once on `game:ended`. winner is null for a draw.
+// Sent once on `game:ended`. winner is null only for a no contest (there are no draws).
 export interface GameResult {
 	winner: TeamId | null;
 	reason: EndReason;
@@ -117,9 +118,19 @@ export function pointsForSubmission(difficulty: string, passed: number, total: n
 	return Math.floor((passed / total) * (POINTS_BY_DIFFICULTY[difficulty] ?? 0));
 }
 
-// When the clock runs out, the higher score wins; level scores are a draw.
-export function resultOnTime({ a, b }: Record<TeamId, number>): GameResult {
-	return { winner: a === b ? null : a > b ? 'a' : 'b', reason: 'time' };
+// When the clock runs out, the higher score wins. There are no draws: level
+// scores go to the team that reached its score first (`reachedAt`, when each
+// team's score last went up). A 0-0, or level scores reached at the same
+// moment, can't be decided, so it is a no contest and nobody is rated.
+export function resultOnTime(
+	{ a, b }: Record<TeamId, number>,
+	reachedAt: Record<TeamId, number | null> = { a: null, b: null },
+): GameResult {
+	if (a !== b) return { winner: a > b ? 'a' : 'b', reason: 'time' };
+	const first = reachedAt.a ?? Infinity;
+	const second = reachedAt.b ?? Infinity;
+	if (a === 0 || first === second) return { winner: null, reason: 'no-contest' };
+	return { winner: first < second ? 'a' : 'b', reason: 'time' };
 }
 
 // How many problems a player may claim from their team's shared pool
@@ -129,9 +140,8 @@ export function pickLimit(poolSize: number, teamSize: number): number {
 	return Math.ceil(poolSize / teamSize);
 }
 
-// US-7-T-1: what AuthService needs to rate a finished match: the winner (null
-// for a draw) and every player on the roster with their team, including
-// anyone who left mid-match.
+// US-7-T-1: what AuthService needs to rate a finished match: the winner and
+// every player on the roster with their team, including anyone who left mid-match.
 export function matchResultReport(game: GameState, result: GameResult) {
 	return {
 		gameId: game.gameId,
@@ -143,7 +153,9 @@ export function matchResultReport(game: GameState, result: GameResult) {
 // US-7-T-1: sends a finished match to AuthService, which updates every
 // player's rating and record. Read per call so tests and deployments can set
 // them. A failure is only logged: the match has already ended for the players.
-async function reportMatchResult(game: GameState, result: GameResult): Promise<void> {
+// A no contest (no winner) isn't rated, so it isn't reported.
+export async function reportMatchResult(game: GameState, result: GameResult): Promise<void> {
+	if (result.winner === null) return;
 	const authServiceUrl = process.env.AUTH_SERVICE_URL ?? 'http://localhost:4002';
 	try {
 		const response = await fetch(`${authServiceUrl}/internal/match-results`, {
@@ -257,7 +269,7 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 	};
 
 	const endOnTime = (game: GameState) => {
-		void endGame(game, resultOnTime(game.scores));
+		void endGame(game, resultOnTime(game.scores, game.reachedAt));
 	};
 
 	// Starts the player's reconnect window. If it runs out they count as having
@@ -649,6 +661,9 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 			if (game.submitting[team]) return ack({ error: 'team-busy' });
 			if (Date.now() < game.cooldownUntil[team]) return ack({ error: 'cooldown' });
 
+			// PR #214 review: when the team submitted, for the tiebreak at time.
+			// Taken before grading, so CodeService's speed can't decide a tie.
+			const submittedAt = Date.now();
 			game.submitting[team] = true;
 			let grading: Grading | null;
 			try {
@@ -668,6 +683,7 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 			const previousBest = bestForTeam.get(problem.taskId) ?? 0;
 			if (points > previousBest) {
 				game.scores[team] += points - previousBest;
+				game.reachedAt[team] = submittedAt;
 				bestForTeam.set(problem.taskId, points);
 			}
 			try {

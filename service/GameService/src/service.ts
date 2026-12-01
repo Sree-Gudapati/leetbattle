@@ -147,6 +147,8 @@ export interface GameState {
 	workspaces: Map<string, Map<number, Workspace>>; // userId -> questionId -> workspace
 	forfeitVotes: Record<TeamId, Set<string>>; // userIds on each team who chose to forfeit
 	solved: Record<TeamId, Set<string>>; // task_ids each team has had accepted
+	// When each team's score last went up (ms), for the tiebreak at time; null until it scores.
+	reachedAt: Record<TeamId, number | null>;
 	// The best points a team has reached on each problem (see pointsForSubmission
 	// in src/server.ts): resubmitting only raises the team's score if it beats this.
 	bestScore: Record<TeamId, Map<string, number>>; // task_id -> points
@@ -383,6 +385,7 @@ export async function createGame(req: Request, res: Response, next: NextFunction
 			workspaces: new Map(),
 			forfeitVotes: { a: new Set(), b: new Set() },
 			solved: { a: new Set(), b: new Set() },
+			reachedAt: { a: null, b: null },
 			bestScore: { a: new Map(), b: new Map() },
 			submitting: { a: false, b: false },
 			cooldownUntil: { a: 0, b: 0 },
