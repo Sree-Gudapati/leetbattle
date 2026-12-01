@@ -661,6 +661,9 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 			if (game.submitting[team]) return ack({ error: 'team-busy' });
 			if (Date.now() < game.cooldownUntil[team]) return ack({ error: 'cooldown' });
 
+			// PR #214 review: when the team submitted, for the tiebreak at time.
+			// Taken before grading, so CodeService's speed can't decide a tie.
+			const submittedAt = Date.now();
 			game.submitting[team] = true;
 			let grading: Grading | null;
 			try {
@@ -680,7 +683,7 @@ export function createGameServer(app: Express, options: ServerOptions = {}) {
 			const previousBest = bestForTeam.get(problem.taskId) ?? 0;
 			if (points > previousBest) {
 				game.scores[team] += points - previousBest;
-				game.reachedAt[team] = Date.now();
+				game.reachedAt[team] = submittedAt;
 				bestForTeam.set(problem.taskId, points);
 			}
 			try {

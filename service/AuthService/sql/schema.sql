@@ -65,14 +65,6 @@ DELETE FROM match_history AS later USING match_history AS first
 CREATE UNIQUE INDEX IF NOT EXISTS match_history_user_game ON match_history (user_id, game_id);
 
 -- Draws were removed (level scores at time go to the team that got there
--- first; a 0-0 is a no contest that isn't rated). Old draw entries leave the
--- chart, and the result check allows only W and L.
-DELETE FROM match_history WHERE result = 'D';
-ALTER TABLE match_history DROP CONSTRAINT IF EXISTS match_history_result_check;
-ALTER TABLE match_history ADD CONSTRAINT match_history_result_check CHECK (result IN ('W', 'L'));
--- Accounts from before games_lost existed (it started at 0) or with old draws
--- have records that don't add up: their losses and draws can't be told apart,
--- so their record starts again. Ratings are left alone. Safe to run again: a
--- record that adds up is never touched.
-UPDATE users SET games_played = 0, games_won = 0, games_lost = 0
-  WHERE COALESCE(games_played, 0) <> COALESCE(games_won, 0) + games_lost;
+-- first; a 0-0 is a no contest that isn't rated). A database from before that
+-- is brought up to date by src/no-draws.ts when AuthService starts, not here:
+-- seed-demo and the tests re-run this file, and it must never reset records.

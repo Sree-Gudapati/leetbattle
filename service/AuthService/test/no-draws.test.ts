@@ -160,7 +160,7 @@ describe('updating an existing database', () => {
 	// PR #214 review: rebuilding the check locks the table, so only do it when it still allows 'D'.
 	it('leaves the result check alone when it already allows only W and L', async () => {
 		await cleanUpDraws();
-		const oid = () => pool.query<{ oid: string }>("SELECT oid FROM pg_constraint WHERE conname = 'match_history_result_check'");
+		const oid = () => pool.query<{ oid: string }>('SELECT oid FROM pg_constraint WHERE conname = \'match_history_result_check\'');
 		const before = (await oid()).rows[0].oid;
 		await cleanUpDraws();
 
