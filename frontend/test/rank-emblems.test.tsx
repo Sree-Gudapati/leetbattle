@@ -172,11 +172,11 @@ describe('Rank emblems: the Ladder', () => {
 		expect(within(rank()).getAllByRole('img', { name: 'Bronze I' }).length).toBeGreaterThan(0);
 	});
 
-	// The emblem is shiny like the player card: it tilts toward the pointer.
-	it('tilts the emblem toward the pointer', () => {
+	// The Ladder's emblem stays still; only the profile's moves with the pointer.
+	it('keeps the emblem still', () => {
 		render(<LadderPage />);
-		fireEvent.pointerMove(screen.getByTestId('rank-tilt'), { clientX: 10, clientY: 10 });
-		expect(screen.getByTestId('rank-tilt').style.transform).toContain('rotateY(');
+		fireEvent.pointerMove(within(rank()).getByRole('img', { name: 'Gold II' }), { clientX: 10, clientY: 10 });
+		expect(within(rank()).getByRole('img', { name: 'Gold II' }).closest('[style*="rotate"]')).toBeNull();
 	});
 
 	// The box was a placeholder: the emblem stands on the page on its own.

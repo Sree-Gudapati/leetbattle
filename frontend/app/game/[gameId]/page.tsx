@@ -37,7 +37,7 @@ function formatClock(totalSeconds: number): string {
 // Counts down locally from the server's last `secondsRemaining`; every new
 // game state resyncs it, so clients never drift far from the server's clock.
 // The match clock (`warn`) turns red with under a minute left.
-function Clock({ seconds, running, warn = false, className = 'font-mono text-[28px] font-bold leading-none text-ink' }: { seconds: number; running: boolean; warn?: boolean; className?: string }) {
+function Clock({ seconds, running, warn = false, className = 'text-[28px] font-bold leading-none text-ink' }: { seconds: number; running: boolean; warn?: boolean; className?: string }) {
 	const [left, setLeft] = useState(seconds);
 
 	useEffect(() => {

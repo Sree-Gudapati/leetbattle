@@ -251,14 +251,14 @@ function LobbyContent({ code }: { code: string }) {
 									onClick={() => send('lobby:set-team-size', size)}
 									disabled={!connected || size === teamSize}
 									aria-pressed={size === teamSize}
-									className={`${BUTTON} relative h-7 w-11 rounded-md font-mono text-xs ${size === teamSize ? 'text-ink' : 'text-muted hover:text-ink'}`}
+									className={`${BUTTON} relative h-7 w-11 rounded-md text-xs ${size === teamSize ? 'text-ink' : 'text-muted hover:text-ink'}`}
 								>
 									{size}v{size}
 								</button>
 							))}
 						</div>
 					) : (
-						<span className="font-mono text-xs font-semibold text-muted">{teamSize}v{teamSize}</span>
+						<span className="text-xs font-semibold text-muted">{teamSize}v{teamSize}</span>
 					)}
 					<button onClick={() => send('lobby:leave')} disabled={!connected} className={`${BUTTON} ${QUIET} h-8 rounded-lg px-3 text-[13px]`}>Leave lobby</button>
 				</>
@@ -270,7 +270,7 @@ function LobbyContent({ code }: { code: string }) {
 						{counting && seconds !== null ? (
 							<>
 								<span className="sr-only">Starting match in {seconds}…</span>
-								<h1 key={seconds} className="lb-digit font-mono text-[72px] font-bold leading-none">{seconds}</h1>
+								<h1 key={seconds} className="lb-digit text-[72px] font-bold leading-none">{seconds}</h1>
 							</>
 						) : (
 							<h1 key={headline} className="lb-rise text-[44px] font-extrabold leading-[1.05] tracking-[-0.04em]">{headline}</h1>
@@ -317,7 +317,7 @@ function LobbyContent({ code }: { code: string }) {
 									<section className="flex flex-col gap-3">
 										<div className={`flex items-baseline justify-between px-1 pb-2.5 ${team.mirrored ? 'flex-row-reverse' : ''}`}>
 											<h2 className={`text-[22px] font-extrabold tracking-[-0.03em] ${team.nameColor}`}>{name}</h2>
-											<span className="font-mono text-[13px] font-semibold text-muted">{teamPlayers.length}/{teamSize}</span>
+											<span className="text-[13px] font-semibold text-muted">{teamPlayers.length}/{teamSize}</span>
 										</div>
 										<ul className="flex flex-col gap-3" aria-label={`${name} players`}>
 											{teamPlayers.map((player) => seatRow(player, team))}

@@ -42,18 +42,34 @@ function wings(blades: number, reach: number): string {
 	return d.trim();
 }
 
-// One division chevron, the k-th from the top.
-const chevron = (k: number) => {
+// One division chevron, the k-th from the top. A small emblem (under 64px)
+// draws wider, thicker ones, or they shrink to a hairline and can't be read.
+const COMPACT_BELOW = 64;
+const chevron = (k: number, compact: boolean) => {
+	if (compact) {
+		const y = 184 + k * 15;
+		return `M82 ${y + 14} L120 ${y} L158 ${y + 14} L158 ${y + 25} L120 ${y + 11} L82 ${y + 25} Z`;
+	}
 	const y = 194 + k * 13;
 	return `M98 ${y + 10} L120 ${y} L142 ${y + 10} L142 ${y + 16} L120 ${y + 6} L98 ${y + 16} Z`;
 };
 
-export default function RankEmblem({ league, size, className, decorative = false }: {
+// With `tight`, the drawing is cropped close to the parts a tier has: Bronze
+// to Gold have no wings or crown, so their empty sides go and the hexagon
+// fills more of its box (the Ladder). Platinum keeps the width for its wings,
+// Diamond the height for its crown.
+const TIGHT: Record<Tier, string> = {
+	bronze: '50 30 140 210', silver: '50 30 140 210', gold: '50 30 140 210',
+	platinum: '0 30 240 210', diamond: '0 8 240 232',
+};
+
+export default function RankEmblem({ league, size, className, decorative = false, tight = false }: {
 	league: string;
 	size: number;
 	className?: string;
 	// Beside text that already names the league, the emblem is hidden from screen readers.
 	decorative?: boolean;
+	tight?: boolean;
 }) {
 	const id = useId().replace(/:/g, '');
 	const name = LEAGUES[leagueIndex(league)].name;
@@ -62,14 +78,16 @@ export default function RankEmblem({ league, size, className, decorative = false
 	const divisions = divisionOf(name);
 	const blades = tier === 'diamond' ? wings(4, 76) : tier === 'platinum' ? wings(3, 66) : '';
 	const label = decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name };
+	const compact = size < COMPACT_BELOW;
 	return (
 		<svg
 			{...label}
 			data-mark={MARKS[tier].name}
+			data-compact={compact}
 			className={className}
 			width={size}
 			height={size}
-			viewBox="0 0 240 240"
+			viewBox={tight ? TIGHT[tier] : '0 0 240 240'}
 		>
 			<defs>
 				<linearGradient id={`${id}f`} x1="0" y1="0" x2="0.6" y2="1">
@@ -93,7 +111,7 @@ export default function RankEmblem({ league, size, className, decorative = false
 			<path d="M120 50 L170 79 L170 137 L120 166 L70 137 L70 79 Z" fill={`url(#${id}w)`} stroke={c.hi} strokeOpacity="0.55" strokeWidth="1.5" />
 			<path d={MARKS[tier].d} fill="none" stroke={c.hi} strokeWidth="9" strokeLinecap="square" strokeLinejoin="miter" />
 			{Array.from({ length: divisions }, (_, k) => (
-				<path key={k} data-part="division" d={chevron(k)} fill={`url(#${id}e)`} stroke={c.deep} strokeWidth="1.5" />
+				<path key={k} data-part="division" d={chevron(k, compact)} fill={`url(#${id}e)`} stroke={c.deep} strokeWidth="1.5" />
 			))}
 		</svg>
 	);

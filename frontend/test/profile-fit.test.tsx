@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import PlayerCard from '../app/profile/components/player-card';
 import LeagueRow from '../app/profile/components/league-row';
+import RankEmblem from '../app/_shared/rank-emblem';
 
 const css = fs.readFileSync(path.resolve(__dirname, '../app/globals.css'), 'utf8');
 // The declarations of one CSS rule, found by its selector.
@@ -58,8 +59,27 @@ describe('the league row\'s emblems fit', () => {
 		expect(rule('.lb-pc-league-emblem')).toMatch(/width: clamp\([^)]*vh/);
 	});
 
-	it('makes the emblems at the bar\'s ends 30px', () => {
+	// 30px hid the division chevrons.
+	it('makes the emblems at the bar\'s ends 36px', () => {
 		render(<LeagueRow profile={profile} />);
-		expect(screen.getByTestId('league-from').querySelector('svg')?.getAttribute('width')).toBe('30');
+		expect(screen.getByTestId('league-from').querySelector('svg')?.getAttribute('width')).toBe('36');
+	});
+
+	// 55% made the next league's emblem hard to see.
+	it('shows the next league\'s emblem at 80%', () => {
+		render(<LeagueRow profile={profile} />);
+		expect(screen.getByTestId('league-to').querySelector('svg')?.parentElement?.className).toContain('opacity-80');
+	});
+});
+
+describe('small emblems keep their division readable', () => {
+	it('draws bold chevrons under 64px', () => {
+		render(<RankEmblem league="Bronze II" size={36} />);
+		expect(screen.getByRole('img', { name: 'Bronze II' }).getAttribute('data-compact')).toBe('true');
+	});
+
+	it('draws the normal chevrons at 64px or more', () => {
+		render(<RankEmblem league="Bronze II" size={64} />);
+		expect(screen.getByRole('img', { name: 'Bronze II' }).getAttribute('data-compact')).toBe('false');
 	});
 });

@@ -83,7 +83,7 @@ function Breakdown({ teams, pool, solved }: { teams: ShownTeam[]; pool: PoolProb
 				{pool.map((problem, i) => (
 					<tr key={problem.taskId} className="border-b border-line">
 						<th scope="row" className="py-2.5 font-medium text-ink">
-							<span className="font-mono text-muted">Q{i + 1}</span> {titleFromTaskId(problem.taskId)}
+							<span className="text-muted">Q{i + 1}</span> {titleFromTaskId(problem.taskId)}
 						</th>
 						{teams.map((team) => (solved[team.id].includes(problem.taskId)
 							? <td key={team.id} className={`py-2.5 font-semibold ${team.color}`}>Solved</td>

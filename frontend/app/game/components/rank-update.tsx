@@ -209,7 +209,7 @@ export default function RankUpdate({ before, after, won, teamSize, onContinue }:
 					</div>
 					<div className="flex items-baseline justify-between text-[13px] text-muted">
 						<span>{league.name} starts at {league.from}</span>
-						<span className="font-mono text-[15px] font-extrabold text-ink"><span data-testid="rank-shown">{frame.shown}</span>{next ? ` / ${next.from}` : ''}</span>
+						<span className="text-[15px] font-extrabold text-ink"><span data-testid="rank-shown">{frame.shown}</span>{next ? ` / ${next.from}` : ''}</span>
 					</div>
 					<div className="relative h-2.5 overflow-hidden bg-raised">
 						<div className={`absolute inset-y-0 left-0 ${gain ? 'bg-primary' : 'bg-danger'}`} style={{ width: `${frame.bar}%` }} />

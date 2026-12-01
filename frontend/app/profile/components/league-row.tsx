@@ -88,8 +88,8 @@ export default function LeagueRow({ profile }: { profile: PublicProfile }) {
 			</div>
 			<div className="lb-pc-ends">
 				{/* Rank emblems: each end shows its league's emblem; the name stays for screen readers. */}
-				<span data-testid="league-from"><RankEmblem league={league} size={30} decorative /><span className="sr-only">{league}</span> <b>{min}</b></span>
-				<span data-testid="league-to">{next ? <><span className="sr-only">{next.name}</span> <b>{next.at}</b><span className="opacity-55"><RankEmblem league={next.name} size={30} decorative /></span></> : 'Top league'}</span>
+				<span data-testid="league-from"><RankEmblem league={league} size={36} decorative /><span className="sr-only">{league}</span> <b>{min}</b></span>
+				<span data-testid="league-to">{next ? <><span className="sr-only">{next.name}</span> <b>{next.at}</b><span className="opacity-80"><RankEmblem league={next.name} size={36} decorative /></span></> : 'Top league'}</span>
 			</div>
 			{toast && (
 				<div key={toast.n} role="status" data-testid="promotion-toast" className="lb-pc-toast">

@@ -71,7 +71,8 @@ export default function MatchDemo() {
 	return (
 		<div>
 			<section key={run} aria-label="Demo of a match" className="lb-demo-tilt relative overflow-hidden rounded-[28px] border border-line bg-surface">
-				<div className="flex items-center justify-between border-b border-line px-7 py-5 font-mono">
+				{/* The scoreboard is in the app's main font, like the wordmark and tagline. */}
+				<div className="flex items-center justify-between border-b border-line px-7 py-5">
 					<div className="flex flex-col gap-1">
 						<span className="text-[11px] tracking-[0.16em] text-muted">TEAM 1</span>
 						<span className="relative h-8 text-[26px] font-bold text-primary">
@@ -82,7 +83,8 @@ export default function MatchDemo() {
 					<span className="text-2xl font-bold" aria-label="Match clock">29:41</span>
 					<div className="flex flex-col items-end gap-1">
 						<span className="text-[11px] tracking-[0.16em] text-muted">TEAM 2</span>
-						<span className="text-[26px] font-bold text-secondary">0</span>
+						{/* The same line height as team 1's score, so the two sides line up. */}
+						<span data-testid="demo-score-2" className="h-8 text-[26px] font-bold text-secondary">0</span>
 					</div>
 				</div>
 

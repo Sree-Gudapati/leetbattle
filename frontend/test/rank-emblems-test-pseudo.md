@@ -30,7 +30,7 @@ Diamond is now the top league, above Platinum (AuthService's league table change
 - The progress bar should be 42% of the way from 700 to 800 at 742
 - The bar's left end should show 700 and the right end 800
 - A player with no rating yet should get Bronze I
-- The emblem should tilt toward the pointer
+- The Ladder's emblem should stay still: no tilt or light (the profile's still moves)
 - The Rank region should no longer be a box: no "RANK" label
 
 ## The profile
