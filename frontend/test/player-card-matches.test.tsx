@@ -383,8 +383,9 @@ describe('US-7-T-5 demo league table (mirrors AuthService)', () => {
 		expect(demoLeagueFor(700)).toEqual({ league: 'Gold II', leagueMin: 700, nextLeague: { name: 'Gold III', at: 800 } });
 	});
 
-	it('US-7-T-5 has nothing above Platinum', () => {
-		expect(demoLeagueFor(2500)).toEqual({ league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	// Rank emblems: Diamond is now the top league, above Platinum.
+	it('US-7-T-5 has nothing above Diamond', () => {
+		expect(demoLeagueFor(2500)).toEqual({ league: 'Diamond', leagueMin: 2000, nextLeague: null });
 	});
 });
 

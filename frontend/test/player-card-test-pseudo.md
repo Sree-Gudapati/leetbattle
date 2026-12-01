@@ -17,7 +17,7 @@
 - The page should show the description beside the name
 - The page should show "Joined January 2026"
 - The card should show "LeetBattle" and "Ranked" across the top
-- The card should show the league name
+- The card should show the league emblem, named after the league (rank emblems: was the league name as text)
 - The page should give screen readers the rating as text
 - The page should show the four stats: Wins, Losses, Draws and Win rate, each with its number once counted up
 - The Win rate stat should read the rounded percentage (24 of 44 is "55%")
@@ -25,8 +25,8 @@
 - The league row's left end should read the league and its lowest rating ("Gold I" and "600")
 - The league row's right end should read the next league and where it starts ("Gold II" and "700")
 - The league bar should be as full as the rating is far between the ends (684 between 600 and 700 is 84)
-- A Platinum player (nextLeague null) should see "Top league" at the right end
-- A Platinum player's bar should be full (100)
+- A Diamond player (nextLeague null) should see "Top league" at the right end (rank emblems: Diamond is now the top league, was Platinum)
+- A Diamond player's bar should be full (100)
 - The page should not show the player's email
 - The page should set the shine to the league's place out of 12 (Gold I is 6 / 12 = 0.5)
 - The page should set the metal colour from the league's metal (Gold I uses --lb-metal-gold)
@@ -157,7 +157,7 @@
 - Lose from 602 (Gold I, from 600) should shake the league name (lb-pc-shake) and show Silver III
 - Win should float the change by the rating ("+16" style, lb-pc-delta)
 - After a promotion the card's shine should follow the new league (Gold II is 7 / 12 = 0.583)
-- The demo league table should match AuthService's (Bronze I from 1, Gold II from 700, Platinum from 2000, nothing above Platinum)
+- The demo league table should match AuthService's (Bronze I from 1, Gold II from 700, Diamond from 2000, nothing above Diamond)
 
 ## Card depth (between the card and the page; the card itself looks as before)
 - A cast shadow (lb-pc-cast) should sit on the page right behind the card (the element just before the card)

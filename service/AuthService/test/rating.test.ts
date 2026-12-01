@@ -17,9 +17,9 @@
 //  - A rating of 99 should be Bronze I
 //  - A rating of 100 should be Bronze II
 //  - A rating of 999 should be Gold III
-//  - A rating of 1000 should be Diamond I
-//  - A rating of 1999 should be Diamond III
-//  - A rating of 2000 should be Platinum
+//  - A rating of 1000 should be Platinum I (Diamond is now the top league, above Platinum)
+//  - A rating of 1999 should be Platinum III
+//  - A rating of 2000 should be Diamond
 import { describe, expect, it } from 'vitest';
 import { expectedScore, leagueFor, newRating, rateMatch, roundHalfAwayFromZero, teamAverage } from '../src/utils/rating';
 
@@ -94,9 +94,9 @@ describe('US-7-T-1 leagues', () => {
 		[99, 'Bronze I'],
 		[100, 'Bronze II'],
 		[999, 'Gold III'],
-		[1000, 'Diamond I'],
-		[1999, 'Diamond III'],
-		[2000, 'Platinum'],
+		[1000, 'Platinum I'],
+		[1999, 'Platinum III'],
+		[2000, 'Diamond'],
 	])('US-7-T-1 puts a rating of %i in %s', (rating, league) => {
 		expect(leagueFor(rating)).toBe(league);
 	});
