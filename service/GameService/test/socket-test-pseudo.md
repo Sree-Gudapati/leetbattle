@@ -66,6 +66,7 @@
 - When team a has the higher score, team a should win
 - When team b has the higher score, team b should win
 - When the scores are level, the team that reached its score first should win (draws were removed)
+- PR #214 review: when a team reached its score is the time it submitted, not when grading finished
 - A 0-0, or level scores reached at the same moment, should be a no contest with no winner
 - When a submission raises a team's score, GameService should record when
 - A submission that adds no points should record nothing

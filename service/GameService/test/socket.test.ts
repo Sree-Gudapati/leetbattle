@@ -845,6 +845,15 @@ describe('when a team reached its score', () => {
 		expect(typeof findGame(game.gameId)?.reachedAt.a).toBe('number');
 	});
 
+	// PR #214 review: the time the team submitted, not when grading finished, so
+	// CodeService's speed can't decide a tie. The fake grader takes FAKE_GRADING_MS.
+	it('records the time the team submitted, not when grading finished', async () => {
+		const { game, sockets, pool } = await playingGame(1, 1);
+		const sentAt = Date.now();
+		await submit(sockets[0], pool[0].questionId, 'correct');
+		expect((findGame(game.gameId)?.reachedAt.a ?? Infinity) - sentAt).toBeLessThan(FAKE_GRADING_MS);
+	});
+
 	it('records nothing for a submission that adds no points', async () => {
 		const { game, sockets, pool } = await playingGame(1, 1);
 		// Passes none of the test cases (see test/fixtures.ts), so it's worth 0 points.

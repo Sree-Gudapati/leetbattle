@@ -8,13 +8,20 @@
 //
 // The profile
 //  - GET /me should not send a draws count
-// Updating an existing database (re-running sql/schema.sql)
+// Updating an existing database: the draw cleanup (src/no-draws.ts), which
+// AuthService runs when it starts (PR #214 review: it used to sit in
+// sql/schema.sql, which seed-demo also runs, and which never runs again on a
+// database that already exists, such as the deployed one)
 //  - An old account whose played count doesn't equal wins + losses should have its record reset to 0
 //  - That account should keep its rating
 //  - An account whose record adds up should keep its wins and losses
-//  - Running the schema again after the reset should change nothing
+//  - Running the cleanup again after the reset should change nothing
 //  - Old draw entries ('D') should be removed from match history
 //  - The database should refuse a new draw entry
+//  - PR #214 review: a reset account's match history should be cleared too, so its chart and record agree
+//  - PR #214 review: when the result check already allows only W and L, the cleanup should leave it alone (no table lock)
+//  - PR #214 review: AuthService should run the cleanup before it starts listening
+//  - PR #214 review: re-running sql/schema.sql (as seed-demo does) should leave an old account's record alone
 // The local demo player (npm run seed:demo)
 //  - Its games played should equal its wins plus losses, so the schema never resets it
 //  - Its 10 scripted matches should have no draw
@@ -26,6 +33,8 @@ import { describe, expect, it } from 'vitest';
 import { request } from './setup';
 import { pool } from '../src/db';
 import { applySchema } from './db';
+import { cleanUpDraws } from '../src/no-draws';
+import { start } from '../src/start';
 import { DEMO, demoMatches } from '../src/demo';
 
 interface Player { id: string; token: string }
@@ -78,7 +87,7 @@ describe('the profile has no draws', () => {
 describe('updating an existing database', () => {
 	it('resets the wins of an old account whose record doesn\'t add up', async () => {
 		const player = await oldAccount();
-		await applySchema();
+		await cleanUpDraws();
 
 		expect((await profileOf(player)).wins).toBe(0);
 	});
@@ -86,14 +95,14 @@ describe('updating an existing database', () => {
 	it('resets the losses of an old account whose record doesn\'t add up', async () => {
 		const player = await oldAccount();
 		await pool.query('UPDATE users SET games_lost = 1 WHERE id = $1', [player.id]);
-		await applySchema();
+		await cleanUpDraws();
 
 		expect((await profileOf(player)).losses).toBe(0);
 	});
 
 	it('resets the games played of an old account whose record doesn\'t add up', async () => {
 		const player = await oldAccount();
-		await applySchema();
+		await cleanUpDraws();
 		const { rows } = await pool.query<{ games_played: number }>('SELECT games_played FROM users WHERE id = $1', [player.id]);
 
 		expect(rows[0].games_played).toBe(0);
@@ -101,7 +110,7 @@ describe('updating an existing database', () => {
 
 	it('keeps the rating of an account whose record is reset', async () => {
 		const player = await oldAccount();
-		await applySchema();
+		await cleanUpDraws();
 
 		expect((await profileOf(player)).rating).toBe(300);
 	});
@@ -109,17 +118,17 @@ describe('updating an existing database', () => {
 	it('keeps the wins and losses of an account whose record adds up', async () => {
 		const player = await signUp();
 		await setRecord(player, { played: 5, won: 2, lost: 3 });
-		await applySchema();
+		await cleanUpDraws();
 		const profile = await profileOf(player);
 
 		expect({ wins: profile.wins, losses: profile.losses }).toEqual({ wins: 2, losses: 3 });
 	});
 
-	it('changes nothing when the schema is run again after the reset', async () => {
+	it('changes nothing when the cleanup runs again after the reset', async () => {
 		const player = await oldAccount();
-		await applySchema();
+		await cleanUpDraws();
 		await setRecord(player, { played: 1, won: 1, lost: 0 });
-		await applySchema();
+		await cleanUpDraws();
 
 		expect((await profileOf(player)).wins).toBe(1);
 	});
@@ -128,7 +137,7 @@ describe('updating an existing database', () => {
 		const player = await signUp();
 		await pool.query('ALTER TABLE match_history DROP CONSTRAINT IF EXISTS match_history_result_check');
 		await historyRow(player, 'D');
-		await applySchema();
+		await cleanUpDraws();
 
 		expect((await profileOf(player)).recentMatches.length).toBe(0);
 	});
@@ -137,6 +146,46 @@ describe('updating an existing database', () => {
 		const player = await signUp();
 
 		await expect(historyRow(player, 'D')).rejects.toThrow();
+	});
+
+	// PR #214 review: the chart showed matches while the record said 0 played.
+	it('clears the match history of an account whose record is reset', async () => {
+		const player = await oldAccount();
+		await historyRow(player, 'W');
+		await cleanUpDraws();
+
+		expect((await profileOf(player)).recentMatches.length).toBe(0);
+	});
+
+	// PR #214 review: rebuilding the check locks the table, so only do it when it still allows 'D'.
+	it('leaves the result check alone when it already allows only W and L', async () => {
+		await cleanUpDraws();
+		const oid = () => pool.query<{ oid: string }>("SELECT oid FROM pg_constraint WHERE conname = 'match_history_result_check'");
+		const before = (await oid()).rows[0].oid;
+		await cleanUpDraws();
+
+		expect((await oid()).rows[0].oid).toBe(before);
+	});
+
+	// PR #214 review: nothing ran the cleanup on a database that already existed.
+	it('runs the cleanup before AuthService starts listening', async () => {
+		const player = await oldAccount();
+		let winsWhenListening: number | undefined;
+		await start(async () => {
+			winsWhenListening = (await profileOf(player)).wins;
+		});
+
+		expect(winsWhenListening).toBe(0);
+	});
+});
+
+// PR #214 review: seed-demo applies sql/schema.sql, so schema.sql must not reset anyone.
+describe('re-running sql/schema.sql', () => {
+	it('leaves an old account\'s record alone', async () => {
+		const player = await oldAccount();
+		await applySchema();
+
+		expect((await profileOf(player)).wins).toBe(4);
 	});
 });
 
