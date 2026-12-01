@@ -9,6 +9,7 @@ import type { ProfileIconKey } from '../../_shared/profile-icons';
 import type { PublicProfile } from '../../login/controller';
 import Odometer from './odometer';
 import CropDialog from './crop-dialog';
+import RankEmblem from '../../_shared/rank-emblem';
 import { shownName } from './name';
 
 // What your own card can change; absent on someone else's card.
@@ -50,7 +51,7 @@ function AvatarFace({ picture, icon }: { picture?: string | null; icon?: string 
 		: <ProfileIcon key={shown} icon={icon} className={swap} />;
 }
 
-// The 8 icons, "Upload a picture", and "Remove picture" when there is one.
+// The 3 icons, "Upload a picture", and "Remove picture" when there is one.
 function Picker({ profile, onIcon, onUpload, onRemove }: {
 	profile: PublicProfile;
 	onIcon: (_icon: ProfileIconKey) => void;
@@ -183,6 +184,8 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 								}}
 							>
 								{face}
+								{/* PR #209: says what the avatar does before it is clicked. */}
+								<span className="lb-pc-avatar-hint" aria-hidden="true">Upload a picture</span>
 							</button>
 						) : (
 							<div className="lb-pc-avatar">{face}</div>
@@ -222,7 +225,8 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 						/>
 					)}
 					<p className="lb-pc-card-name">{shownName(profile)}</p>
-					<div className="lb-pc-card-league">{profile.league ?? 'Bronze I'}</div>
+					{/* Rank emblems: the league's emblem, named after the league for screen readers. */}
+					<div className="lb-pc-card-league"><RankEmblem league={profile.league ?? 'Bronze I'} size={96} className="lb-pc-card-emblem" /></div>
 					<div className="lb-pc-card-rating">
 						<span className="lb-pc-cap">Rating</span>
 						<Odometer value={profile.rating ?? 0} />
@@ -230,7 +234,6 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 					<div className="lb-pc-card-record">
 						<div><span className="lb-pc-cap">Wins</span><b><Counted value={profile.wins ?? 0} /></b></div>
 						<div><span className="lb-pc-cap">Losses</span><b><Counted value={profile.losses ?? 0} /></b></div>
-						<div><span className="lb-pc-cap">Draws</span><b><Counted value={profile.draws ?? 0} /></b></div>
 					</div>
 				</article>
 			</div>

@@ -10,6 +10,7 @@ import { useQueueSocket } from './socket-context';
 import { displayNameOf } from './display-name';
 import type { QueueMode } from './socket-context';
 import MatchStart from './match-start';
+import LadderRank from './rank';
 
 const SIZES: QueueMode[] = ['1v1', '2v2', '3v3'];
 // Players on each team.
@@ -47,13 +48,14 @@ function Chevron() {
 // A dropdown tile: its label, the current value in large type (a new value
 // rolls in from above or below) and a menu of options under it. Named after
 // its value ("Team size 2v2") so a screen reader hears the choice.
-function Tile<T extends string>({ label, value, options, onPick, disabled, mono }: {
+function Tile<T extends string>({ label, value, options, onPick, disabled, large }: {
 	label: string;
 	value: T;
 	options: T[];
 	onPick: (_value: T) => void;
 	disabled: boolean;
-	mono?: boolean;
+	// The team size ("2v2") is set a little larger than the gamemode.
+	large?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
@@ -97,7 +99,7 @@ function Tile<T extends string>({ label, value, options, onPick, disabled, mono 
 						<span
 							key={option}
 							data-at={index < at ? 'above' : index > at ? 'below' : 'on'}
-							className={`inset-x-0 text-center text-[32px] leading-[34px] font-extrabold tracking-[-0.03em] ${mono ? 'font-mono' : 'text-[28px]'}`}
+							className={`inset-x-0 text-center text-[32px] leading-[34px] font-extrabold tracking-[-0.03em] ${large ? '' : 'text-[28px]'}`}
 						>
 							{option}
 						</span>
@@ -114,7 +116,7 @@ function Tile<T extends string>({ label, value, options, onPick, disabled, mono 
 								onPick(option);
 								setOpen(false);
 							}}
-							className={`${FOCUS} flex h-11 items-center rounded-lg px-3 text-left text-base font-bold transition-colors hover:bg-raised ${mono ? 'font-mono' : ''} ${option === value ? 'text-primary' : 'text-ink'}`}
+							className={`${FOCUS} flex h-11 items-center rounded-lg px-3 text-left text-base font-bold transition-colors hover:bg-raised ${option === value ? 'text-primary' : 'text-ink'}`}
 						>
 							{option}
 						</button>
@@ -352,7 +354,7 @@ function Ladder() {
 							key={option}
 							data-on={option === shownSize}
 							aria-hidden="true"
-							className="lb-lad-giant absolute inset-0 flex items-center justify-center font-mono leading-none font-extrabold text-ink"
+							className="lb-lad-giant absolute inset-0 flex items-center justify-center leading-none font-extrabold text-ink"
 						>
 							<span>{option[0]}</span>
 							<span>v</span>
@@ -363,31 +365,24 @@ function Ladder() {
 				{/* While queued the background dims a little, so the teams stand out. */}
 				<div data-on={busy} className="lb-lad-dim absolute inset-0 bg-page" />
 			</div>
-			<main className="relative mx-auto flex w-full max-w-[440px] flex-1 flex-col gap-6 px-6 pt-10 pb-14">
+			<main className="lb-lad-main relative mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6">
 				<h1 className="m-0 text-center text-[64px] leading-none font-black tracking-[-0.05em]">Ladder</h1>
 				<div className="grid grid-cols-2 gap-3.5">
-					<Tile label="Team size" value={shownSize} options={SIZES} onPick={setSize} disabled={busy} mono />
+					<Tile label="Team size" value={shownSize} options={SIZES} onPick={setSize} disabled={busy} large />
 					<Tile label="Gamemode" value={gamemode} options={GAMEMODES} onPick={setGamemode} disabled={busy} />
 				</div>
 				{/* The team columns hang off the rank card: the first seat lines up with its top. */}
 				<div className="relative">
 					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={myTeamNames} own={you} searching={busy} entered={entered} action={inviteButton} />
 					<TeamColumn side="rivals" label="Rivals" size={team} filled={rivalsFilled} names={matched?.rivals} searching={busy} entered={entered} />
-					<section aria-label="Rank" className="relative flex flex-col items-center gap-5 rounded-[20px] bg-surface p-7">
-						{['top-0 left-0 border-t-2 border-l-2 rounded-tl-[20px]', 'top-0 right-0 border-t-2 border-r-2 rounded-tr-[20px]', 'bottom-0 left-0 border-b-2 border-l-2 rounded-bl-[20px]', 'right-0 bottom-0 border-r-2 border-b-2 rounded-br-[20px]'].map((corner) => (
-							<span key={corner} aria-hidden="true" className={`absolute size-[22px] border-primary ${corner}`} />
-						))}
-						<span className="text-[13px] font-bold tracking-[0.2em] text-muted">RANK</span>
-						<div aria-hidden="true" className="size-[140px] rounded-full bg-raised" />
-						<div aria-hidden="true" className="h-1.5 w-full rounded-[3px] bg-raised" />
-					</section>
+					<LadderRank user={user} />
 					{/* The queue count, only while queued. It folds open under the rank card on
 					    Play and shut again on Leave, so there is no empty gap before PLAY. */}
 					<div data-testid="queue-count-slot" data-collapsed={!waitingIn} className="lb-fold">
 						<div className="flex justify-center pt-6">
 							{waitingIn && (
 								<p className="lb-enter m-0 flex flex-col items-center gap-0.5">
-									<b data-testid="in-queue" className="font-mono text-[30px] leading-none font-extrabold">{queue?.counts[waitingIn] ?? 0}</b>
+									<b data-testid="in-queue" className="text-[30px] leading-none font-extrabold">{queue?.counts[waitingIn] ?? 0}</b>
 									<span className="text-xs tracking-[0.1em] text-muted">IN QUEUE</span>
 								</p>
 							)}

@@ -2,8 +2,9 @@
 // normal settings (root .env), e.g. from the project root:
 //   POSTGRES_PORT=5433 npm run seed-demo
 // Only the demo user and their match history are written. sql/schema.sql is
-// applied first (every statement in it is IF NOT EXISTS or otherwise safe to
-// repeat, and it deletes nothing) so a database made before match_history
+// applied first (every statement in it is safe to repeat; the only rows it
+// removes are repeat match-history entries for a match rated twice, and it
+// never resets a player's record) so a database made before match_history
 // existed gets the table; sql/data.sql, which empties users, is never run.
 import * as fs from 'fs';
 import * as path from 'path';

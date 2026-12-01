@@ -1,18 +1,20 @@
-// Dev-only helper: fills out the shared lobby with bot players through the
-// real lobby socket. Log into the frontend and join the lobby as yourself
-// FIRST, then run this -- it fills whatever seats are left with bots and
-// readies everyone up, so you land straight in a real match to manually
-// exercise banning and picking in the real game UI without rounding up real
-// teammates first.
+// Dev-only helper: fills out a hosted lobby with bot players through the
+// real lobby socket. Log into the frontend, click Host Lobby and note the
+// code FIRST, then run this with that code -- it fills whatever seats are
+// left with bots and readies everyone up, so you land straight in a real
+// match to manually exercise banning and picking in the real game UI without
+// rounding up real teammates first.
 //
 // Run from service/LobbyService (needs LobbyService + GameService + the dev
 // Postgres up):
-//   npx ts-node scripts/dev-bots.ts [--team-size 1|2|3]
+//   npx ts-node scripts/dev-bots.ts --code ABCD [--team-size 1|2|3]
 //
-// Defaults to a 3v3 (team size 3): with you already in the lobby, that's 5
-// bots. Pass --team-size to change it. A --team-size of 1 skips banning and
-// picking entirely (US-6-T-10), so use 2 or 3 to test those. Run it with no
-// one in the lobby yet and it fills every seat itself, for a bots-only match.
+// US-9-T-1: there is no built-in lobby any more, so --code is required; the
+// bots connect to that lobby's own URL, /lobby/<code>. You host it, so you
+// pick the team size in the lobby; --team-size only matters to a bot that
+// ends up host (after you leave). Defaults to 3: with you in the lobby,
+// that's 5 bots. A team size of 1 skips banning and picking entirely
+// (US-6-T-10), so use 2 or 3 to test those.
 //
 // Bots join a team as soon as they connect, but only ready up once the lobby
 // is actually full (the server refuses "ready" before then), so they never
@@ -36,13 +38,19 @@ const STATE_TIMEOUT_MS = 10_000;
 
 interface Args {
 	teamSize: number;
+	code: string;
 }
 
 function parseArgs(): Args {
 	const args = process.argv.slice(2);
 	const i = args.indexOf('--team-size');
 	const teamSize = Math.min(3, Math.max(1, Number(i === -1 ? 3 : args[i + 1]) || 3));
-	return { teamSize };
+	const c = args.indexOf('--code');
+	const code = (c === -1 ? '' : args[c + 1] ?? '').toUpperCase();
+	if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
+		throw new Error('Pass the lobby to fill with --code ABCD (host one from the home screen first).');
+	}
+	return { teamSize, code };
 }
 
 // Mints a session token the same way AuthService does, so Lobby/GameService
@@ -96,10 +104,11 @@ interface Bot {
 // room. The ready-up and game-started watchers are armed first, before any
 // of that, so they never miss a `canReady` transition that lands while this
 // very call (or a later bot's, or the human's) is still in flight.
-async function addBot(displayName: string, teamSize: number): Promise<Bot> {
+async function addBot(displayName: string, teamSize: number, code: string): Promise<Bot> {
 	const userId = randomUUID();
 	const token = await tokenFor(userId);
-	const socket = io(LOBBY_URL, { auth: { token, displayName } });
+	const socket = io(`${LOBBY_URL}/lobby/${code}`, { auth: { token, displayName } });
+	socket.on('connect_error', (error: Error) => console.error(`[${displayName}] could not join lobby ${code}:`, error.message));
 	socket.on('lobby:error', (error: { code: string; message: string }) => console.error(`[${displayName}] lobby:error:`, error.message));
 	const bot: Bot = { userId, token, displayName, socket };
 	armReadyWatcher(bot);
@@ -211,12 +220,16 @@ function runMatchBot(displayName: string, gameId: string, token: string): void {
 }
 
 async function main() {
-	const { teamSize } = parseArgs();
+	const { teamSize, code } = parseArgs();
 
 	// Peeks at the lobby's current size before deciding how many bots to add,
 	// so whoever already joined (you, or an earlier run of this script) is
 	// accounted for rather than double-counted.
-	const scout = io(LOBBY_URL, { auth: { token: await tokenFor(randomUUID()) } });
+	const scout = io(`${LOBBY_URL}/lobby/${code}`, { auth: { token: await tokenFor(randomUUID()) } });
+	scout.on('connect_error', (error: Error) => {
+		console.error(`Could not open lobby ${code}: ${error.message}`);
+		process.exit(1);
+	});
 	const initial = await nextLobbyState(scout);
 	scout.disconnect();
 
@@ -227,9 +240,9 @@ async function main() {
 		return;
 	}
 
-	console.log(`Adding ${seatsToFill} bot${seatsToFill === 1 ? '' : 's'} to the lobby...`);
+	console.log(`Adding ${seatsToFill} bot${seatsToFill === 1 ? '' : 's'} to lobby ${code}...`);
 	const bots: Bot[] = [];
-	for (let i = 0; i < seatsToFill; i++) bots.push(await addBot(`Bot ${i + 1}`, teamSize));
+	for (let i = 0; i < seatsToFill; i++) bots.push(await addBot(`Bot ${i + 1}`, teamSize, code));
 
 	console.log('The lobby is full; the match will start once everyone is ready.');
 	console.log('Press Ctrl+C to stop the bots.');

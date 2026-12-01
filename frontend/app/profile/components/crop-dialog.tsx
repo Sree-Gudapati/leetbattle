@@ -57,7 +57,9 @@ export default function CropDialog({ file, onCancel, onUse }: {
 	onUse: (_image: string) => Promise<boolean>;
 }) {
 	const [problem, setProblem] = useState(() => problemWith(file));
-	const [src] = useState(() => (problemWith(file) ? null : URL.createObjectURL(file)));
+	// The chosen file's blob: link, made and revoked by the same effect, so
+	// StrictMode's extra cleanup and re-run (in `next dev`) leave a live link (#208).
+	const [src, setSrc] = useState<string | null>(null);
 	const [crop, setCrop] = useState<Crop>({ w: 0, h: 0, base: 1, z: 1, x: 0, y: 0 });
 	const [saving, setSaving] = useState(false);
 	const stage = useRef<HTMLDivElement>(null);
@@ -67,9 +69,12 @@ export default function CropDialog({ file, onCancel, onUse }: {
 	const zoomTo = (z: number) => setCrop((c) => clamp({ ...c, z: Math.min(MAX_ZOOM, Math.max(1, z)) }));
 	const moveBy = (dx: number, dy: number) => setCrop((c) => clamp({ ...c, x: c.x + dx, y: c.y + dy }));
 
-	useEffect(() => () => {
-		if (src) URL.revokeObjectURL(src);
-	}, [src]);
+	useEffect(() => {
+		if (problemWith(file)) return;
+		const url = URL.createObjectURL(file);
+		setSrc(url);
+		return () => URL.revokeObjectURL(url);
+	}, [file]);
 
 	// The wheel zooms; it needs a non-passive listener to keep the page still.
 	useEffect(() => {

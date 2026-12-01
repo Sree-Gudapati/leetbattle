@@ -20,18 +20,22 @@ export class PostgresLobbyStore implements LobbyStore {
 		return result.rows.map((row) => ({ userId: row.user_id, displayName: row.display_name, team: row.team }));
 	}
 
-	async addMember(userId: string, displayName: string): Promise<void> {
+	async addMember(lobbyCode: string, userId: string, displayName: string): Promise<void> {
 		const client = await this.pool.connect();
 		try {
 			await client.query('BEGIN');
 			await client.query('SELECT pg_advisory_xact_lock($1)', [MAIN_LOBBY_LOCK]);
 			const existing = await client.query('SELECT 1 FROM lobby_members WHERE user_id = $1', [userId]);
 			if (existing.rowCount === 0) {
-				const count = await client.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM lobby_members');
+				// US-9-T-1: only this lobby's seats count towards its capacity.
+				const count = await client.query<{ count: string }>(
+					'SELECT COUNT(*)::text AS count FROM lobby_members WHERE lobby_code = $1',
+					[lobbyCode],
+				);
 				if (Number(count.rows[0]?.count) >= LOBBY_CAPACITY) {
 					throw new LobbyError('lobby-full', 'The lobby is full.');
 				}
-				await client.query('INSERT INTO lobby_members (user_id, display_name) VALUES ($1, $2)', [userId, displayName]);
+				await client.query('INSERT INTO lobby_members (user_id, lobby_code, display_name) VALUES ($1, $2, $3)', [userId, lobbyCode, displayName]);
 			} else {
 				await client.query('UPDATE lobby_members SET display_name = $2 WHERE user_id = $1', [userId, displayName]);
 			}
@@ -56,16 +60,17 @@ export class PostgresLobbyStore implements LobbyStore {
 		await this.pool.query('UPDATE lobby_members SET team = NULL WHERE user_id = $1', [userId]);
 	}
 
-	async setTeam(userId: string, team: TeamId): Promise<void> {
+	async setTeam(lobbyCode: string, userId: string, team: TeamId): Promise<void> {
 		const client = await this.pool.connect();
 		try {
 			await client.query('BEGIN');
 			await client.query('SELECT pg_advisory_xact_lock($1)', [MAIN_LOBBY_LOCK]);
 			const member = await client.query('SELECT 1 FROM lobby_members WHERE user_id = $1', [userId]);
 			if (member.rowCount === 0) throw new LobbyError('not-in-lobby', 'Join the lobby first.');
+			// US-9-T-1: only this lobby's team counts towards its capacity.
 			const count = await client.query<{ count: string }>(
-				'SELECT COUNT(*)::text AS count FROM lobby_members WHERE team = $1 AND user_id <> $2',
-				[team, userId],
+				'SELECT COUNT(*)::text AS count FROM lobby_members WHERE lobby_code = $1 AND team = $2 AND user_id <> $3',
+				[lobbyCode, team, userId],
 			);
 			if (Number(count.rows[0]?.count) >= TEAM_CAPACITY) {
 				throw new LobbyError('team-full', `Team ${team === 'a' ? '1' : '2'} is full.`);

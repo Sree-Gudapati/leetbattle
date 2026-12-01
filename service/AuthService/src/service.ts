@@ -45,7 +45,8 @@ interface UserRow {
 }
 
 interface MatchRow {
-	result: 'W' | 'L' | 'D';
+	game_id: string;
+	result: 'W' | 'L';
 	change: number;
 	rating_after: number;
 	team_size: number;
@@ -57,12 +58,14 @@ interface MatchRow {
 async function recentMatchesOf(userId: string) {
 	const result = await pool.query<MatchRow>(
 		`SELECT * FROM (
-			SELECT id, result, change, rating_after, team_size, played_at FROM match_history
+			SELECT id, game_id, result, change, rating_after, team_size, played_at FROM match_history
 			WHERE user_id = $1 ORDER BY played_at DESC, id DESC LIMIT 10
 		 ) recent ORDER BY played_at, id`,
 		[userId],
 	);
 	return result.rows.map((row) => ({
+		// Rank emblems: lets the game screen find the change from the match it just showed.
+		gameId: row.game_id,
 		result: row.result,
 		change: row.change,
 		ratingAfter: row.rating_after,
@@ -90,7 +93,6 @@ async function toPublicProfile(user: UserRow) {
 		nextLeague: nextLeagueFor(user.rating),
 		wins: user.games_won ?? 0,
 		losses: user.games_lost,
-		draws: (user.games_played ?? 0) - (user.games_won ?? 0) - user.games_lost,
 		recentMatches: await recentMatchesOf(user.id),
 	};
 }
@@ -381,18 +383,24 @@ const isUuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-[0
 
 // US-7-T-1: GameService reports a finished match. Every player's new rating
 // is worked out from the ratings before the match, then all of them (and
-// their win/loss/draw records) are saved together in one transaction.
+// their win/loss records) are saved together in one transaction. There are
+// no draws: GameService only reports matches with a winner.
+// A match is only ever rated once: a report listing a player twice is refused,
+// and players already recorded for the gameId (a retry, or endGame racing
+// with itself) are skipped, so a repeat report changes nothing.
 export async function reportMatchResult(req: Request, res: Response, next: NextFunction) {
 	const { gameId, winner, players } = req.body ?? {};
 	const valid = typeof gameId === 'string'
-		&& (winner === null || isTeam(winner))
+		&& isTeam(winner)
 		&& Array.isArray(players) && players.length > 0
 		&& players.every((player: ReportedPlayer) => isUuid(player?.userId) && isTeam(player?.team))
 		// Both teams need players, or the opponents' average rating is 0/0.
 		&& players.some((player: ReportedPlayer) => player.team === 'a')
-		&& players.some((player: ReportedPlayer) => player.team === 'b');
+		&& players.some((player: ReportedPlayer) => player.team === 'b')
+		// Each player once: listed twice, they'd be rated twice.
+		&& new Set(players.map((player: ReportedPlayer) => player.userId)).size === players.length;
 	if (!valid) {
-		res.status(400).json({ error: 'gameId, winner (a, b or null) and players are required' });
+		res.status(400).json({ error: 'gameId, winner (a or b) and players are required' });
 		return;
 	}
 	const reported = players as ReportedPlayer[];
@@ -412,6 +420,14 @@ export async function reportMatchResult(req: Request, res: Response, next: NextF
 			[reported.map((player) => player.userId)],
 		);
 		const ratings = new Map(found.rows.map((row) => [row.id, row.rating]));
+		// Players already rated for this game. Read after the lock above, so a
+		// second report for the same game waits for the first to commit and then
+		// finds them here.
+		const recorded = await client.query<{ user_id: string }>(
+			'SELECT user_id FROM match_history WHERE game_id = $1 AND user_id = ANY($2::uuid[])',
+			[gameId, reported.map((player) => player.userId)],
+		);
+		const alreadyRated = new Set(recorded.rows.map((row) => row.user_id));
 		// A player AuthService doesn't know still counts at the starting
 		// rating for their team's average, but isn't saved.
 		const teams = new Map(reported.map((player) => [player.userId, player.team]));
@@ -419,24 +435,23 @@ export async function reportMatchResult(req: Request, res: Response, next: NextF
 		const changes = rateMatch(
 			reported.map((player) => ({ ...player, rating: ratings.get(player.userId) ?? STARTING_RATING })),
 			winner,
-		).filter((change) => ratings.has(change.userId));
+		).filter((change) => ratings.has(change.userId) && !alreadyRated.has(change.userId));
 		for (const change of changes) {
 			const team = teams.get(change.userId);
-			const won = winner !== null && team === winner;
-			const lost = winner !== null && team !== winner;
+			const won = team === winner;
 			await client.query(
 				`UPDATE users SET rating = $2,
 				   games_played = COALESCE(games_played, 0) + 1,
 				   games_won = COALESCE(games_won, 0) + $3,
 				   games_lost = games_lost + $4
 				 WHERE id = $1`,
-				[change.userId, change.newRating, won ? 1 : 0, lost ? 1 : 0],
+				[change.userId, change.newRating, won ? 1 : 0, won ? 0 : 1],
 			);
 			// US-7-T-5: the match as this player saw it, for their rating chart.
 			await client.query(
 				`INSERT INTO match_history (user_id, game_id, result, change, rating_after, team_size)
 				 VALUES ($1, $2, $3, $4, $5, $6)`,
-				[change.userId, gameId, won ? 'W' : lost ? 'L' : 'D', change.change, change.newRating, teamSize(team)],
+				[change.userId, gameId, won ? 'W' : 'L', change.change, change.newRating, teamSize(team)],
 			);
 		}
 		await client.query('COMMIT');

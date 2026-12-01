@@ -6,7 +6,6 @@
 //  - In the worked example, a Team A win should change the 350 to 370
 //  - In the worked example, a Team A win should change the 650 to 658
 //  - A win should use S = 1: two equal players, the winner should gain 16
-//  - A draw should use S = 0.5: two equal players, neither rating should change
 //  - A loss should use S = 0: two equal players, the loser should lose 16
 //  - A change of exactly +2.5 should round to +3 (half away from zero)
 //  - A change of exactly -2.5 should round to -3 (half away from zero)
@@ -17,9 +16,9 @@
 //  - A rating of 99 should be Bronze I
 //  - A rating of 100 should be Bronze II
 //  - A rating of 999 should be Gold III
-//  - A rating of 1000 should be Diamond I
-//  - A rating of 1999 should be Diamond III
-//  - A rating of 2000 should be Platinum
+//  - A rating of 1000 should be Platinum I (Diamond is now the top league, above Platinum)
+//  - A rating of 1999 should be Platinum III
+//  - A rating of 2000 should be Diamond
 import { describe, expect, it } from 'vitest';
 import { expectedScore, leagueFor, newRating, rateMatch, roundHalfAwayFromZero, teamAverage } from '../src/utils/rating';
 
@@ -37,7 +36,7 @@ const newRatingOf = (changes: { userId: string; newRating: number }[], userId: s
 	changes.find((change) => change.userId === userId)?.newRating;
 
 // Two players rated 500 in a 1v1: each expects 0.5, so the outcome alone sets the change.
-const evenMatch = (winner: 'a' | 'b' | null) => rateMatch([
+const evenMatch = (winner: 'a' | 'b') => rateMatch([
 	{ userId: 'a', team: 'a', rating: 500 },
 	{ userId: 'b', team: 'b', rating: 500 },
 ], winner);
@@ -63,9 +62,6 @@ describe('US-7-T-1 rating maths', () => {
 		expect(newRatingOf(evenMatch('a'), 'a')).toBe(516);
 	});
 
-	it('US-7-T-1 leaves both ratings alone after an even draw (S = 0.5)', () => {
-		expect(evenMatch(null).map((change) => change.newRating)).toEqual([500, 500]);
-	});
 
 	it('US-7-T-1 gives the loser of an even match -16 (S = 0)', () => {
 		expect(newRatingOf(evenMatch('a'), 'b')).toBe(484);
@@ -94,9 +90,9 @@ describe('US-7-T-1 leagues', () => {
 		[99, 'Bronze I'],
 		[100, 'Bronze II'],
 		[999, 'Gold III'],
-		[1000, 'Diamond I'],
-		[1999, 'Diamond III'],
-		[2000, 'Platinum'],
+		[1000, 'Platinum I'],
+		[1999, 'Platinum III'],
+		[2000, 'Diamond'],
 	])('US-7-T-1 puts a rating of %i in %s', (rating, league) => {
 		expect(leagueFor(rating)).toBe(league);
 	});

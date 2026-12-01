@@ -1,16 +1,31 @@
+import { randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
-import type { Socket } from 'socket.io';
+import type { Namespace, Socket } from 'socket.io';
+import { createApp } from './app';
 import { authenticateToken } from './auth';
+import type { AuthenticatedUser } from './auth';
 import { LobbyError, LobbyState } from './lobby-state';
 import type { LobbyPlayer, LobbyStore } from './lobby-state';
 import type { TeamId } from './lobby-state';
 
-const LOBBY_ROOM = 'lobby:main';
 const DEFAULT_MATCH_COUNTDOWN_MS = 5_000;
 const GAME_SERVICE_URL = process.env.GAME_SERVICE_URL ?? 'http://localhost:4004';
 // How long to wait for GameService to create the match before giving up.
 const GAME_START_TIMEOUT_MS = 5_000;
+// US-9-T-1: lobby codes leave out I, O, 0 and 1, which are easy to mix up
+// when a code is read out to a friend.
+const LOBBY_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LOBBY_CODE_LENGTH = 4;
+// Each lobby's socket URL. Anything else, lowercase included, is not a lobby
+// URL, and Socket.IO turns it away as an invalid namespace.
+const LOBBY_NAMESPACE = new RegExp(`^/lobby/[${LOBBY_CODE_ALPHABET}]{${LOBBY_CODE_LENGTH}}$`);
+// How many codes POST /lobby draws before giving up. This guards against
+// codes never being freed, not against the odd collision.
+const DEFAULT_MAX_CODE_ATTEMPTS = 10;
+// How long a lobby keeps its code after its match is due to end, so a late
+// friend hears the match started rather than that the code is unknown.
+const POST_MATCH_HOLD_MS = 5 * 60 * 1000;
 
 interface UserData {
 	id: string;
@@ -23,6 +38,27 @@ interface ServerOptions {
 	origins?: string[];
 	store?: LobbyStore;
 	matchCountdownMs?: number;
+	drawCode?: () => string;
+	maxCodeAttempts?: number;
+}
+
+// Everything one lobby owns. Before US-9-T-1 these were single values for
+// the whole service.
+interface LobbyRoom {
+	code: string;
+	lobby: LobbyState;
+	// The lobby's namespace, set when a socket arrives. Socket.IO makes a new
+	// one after an empty one is discarded, so it is refreshed on every connection.
+	nsp?: Namespace;
+	countdownStartedAt: number | null;
+	countdownInterval?: ReturnType<typeof setInterval>;
+	countdownTimeout?: ReturnType<typeof setTimeout>;
+	// Set from the countdown reaching zero until PUT /game answers.
+	matchStarted: boolean;
+	// When the match is due to end, once one has started; the lobby sits empty
+	// and refuses players as match-started until it closes.
+	matchEndsAt: number | null;
+	closeTimer?: ReturnType<typeof setTimeout>;
 }
 
 export function createLobbyService(options: ServerOptions = {}) {
@@ -31,50 +67,46 @@ export function createLobbyService(options: ServerOptions = {}) {
 		.map((origin) => origin.trim())
 		.filter(Boolean);
 	const matchCountdownMs = options.matchCountdownMs ?? DEFAULT_MATCH_COUNTDOWN_MS;
-	const httpServer = createServer((request, response) => {
-		if (request.url === '/health') {
-			response.writeHead(200, { 'Content-Type': 'application/json' });
-			response.end(JSON.stringify({ service: 'lobby-service', status: 'ok' }));
-			return;
-		}
-		response.writeHead(404);
-		response.end();
-	});
-	const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST'] } });
+	const drawCode = options.drawCode ?? drawLobbyCode;
+	const maxCodeAttempts = options.maxCodeAttempts ?? DEFAULT_MAX_CODE_ATTEMPTS;
+	const lobbies = new Map<string, LobbyRoom>();
+	// Tracked across every lobby, so a player's old socket is dropped wherever it was.
 	const socketsByUserId = new Map<string, Socket>();
-	let countdownStartedAt: number | null = null;
-	let countdownInterval: ReturnType<typeof setInterval> | undefined;
-	let countdownTimeout: ReturnType<typeof setTimeout> | undefined;
-	let matchStarted = false;
-	const lobbyRef: { current?: LobbyState } = {};
-	const getLobby = () => {
-		if (!lobbyRef.current) throw new Error('Lobby state is not initialized.');
-		return lobbyRef.current;
-	};
 
-	const lobbyStatePayload = () => ({
-		...getLobby().snapshot(),
-		countdownSecondsRemaining: countdownStartedAt === null
+	const roomOf = (userId: string) => [...lobbies.values()].find((room) => room.lobby.hasMember(userId));
+
+	const lobbyStatePayload = (room: LobbyRoom) => ({
+		...room.lobby.snapshot(),
+		countdownSecondsRemaining: room.countdownStartedAt === null
 			? null
-			: Math.max(1, Math.ceil((countdownStartedAt + matchCountdownMs - Date.now()) / 1000)),
+			: Math.max(1, Math.ceil((room.countdownStartedAt + matchCountdownMs - Date.now()) / 1000)),
 	});
-	const emitLobbyState = () => io.to(LOBBY_ROOM).emit('lobby:state', lobbyStatePayload());
-	const clearCountdown = () => {
-		if (countdownInterval) clearInterval(countdownInterval);
-		if (countdownTimeout) clearTimeout(countdownTimeout);
-		countdownInterval = undefined;
-		countdownTimeout = undefined;
-		countdownStartedAt = null;
+	const emitLobbyState = (room: LobbyRoom) => room.nsp?.emit('lobby:state', lobbyStatePayload(room));
+	const clearCountdown = (room: LobbyRoom) => {
+		if (room.countdownInterval) clearInterval(room.countdownInterval);
+		if (room.countdownTimeout) clearTimeout(room.countdownTimeout);
+		room.countdownInterval = undefined;
+		room.countdownTimeout = undefined;
+		room.countdownStartedAt = null;
+	};
+	// Deletes the lobby and kicks anyone still in it, which frees its code.
+	const closeLobby = (room: LobbyRoom) => {
+		if (lobbies.get(room.code) !== room) return;
+		lobbies.delete(room.code);
+		clearCountdown(room);
+		if (room.closeTimer) clearTimeout(room.closeTimer);
+		room.lobby.stop();
+		room.nsp?.disconnectSockets(true);
 	};
 	// Asks GameService to create the match for the ready players. On success
 	// every lobby client hears `lobby:game-started` with the gameId, the
 	// players' lobby sockets are closed (they move to GameService's socket)
-	// and their seats are released, so a new group can start another match.
-	// Anyone only watching the lobby stays connected.
+	// and their seats are released. The lobby keeps its code, empty, until 5
+	// minutes after the match is due to end.
 	// `matchStarted` is already set by the countdown, so a second countdown
 	// can't fire a duplicate call; it is cleared again if GameService fails,
 	// so the players can ready up and retry.
-	const startGame = async (players: LobbyPlayer[]) => {
+	const startGame = async (room: LobbyRoom, players: LobbyPlayer[]) => {
 		try {
 			const response = await fetch(`${GAME_SERVICE_URL}/game`, {
 				method: 'PUT',
@@ -85,76 +117,118 @@ export function createLobbyService(options: ServerOptions = {}) {
 				signal: AbortSignal.timeout(GAME_START_TIMEOUT_MS),
 			});
 			if (!response.ok) throw new Error(`GameService responded with status ${response.status}`);
-			const { gameId } = await response.json() as { gameId: string };
-			io.to(LOBBY_ROOM).emit('lobby:game-started', { gameId });
+			const { gameId, endsAt } = await response.json() as { gameId: string; endsAt?: number };
+			room.matchEndsAt = endsAt ?? Date.now();
+			room.closeTimer = setTimeout(() => closeLobby(room), room.matchEndsAt + POST_MATCH_HOLD_MS - Date.now());
+			room.closeTimer.unref?.();
+			room.nsp?.emit('lobby:game-started', { gameId });
 			for (const { userId } of players) socketsByUserId.get(userId)?.disconnect(true);
-			await getLobby().removePlayers(players.map(({ userId }) => userId));
-			matchStarted = false;
+			await room.lobby.removePlayers(players.map(({ userId }) => userId));
+			room.matchStarted = false;
 		} catch (error) {
 			console.error('[lobby-service] could not start the game', error);
-			matchStarted = false;
+			room.matchStarted = false;
 			// Reset first: clients clear their error on every lobby:state, so the
 			// error has to arrive after the state that resets readiness.
-			getLobby().unreadyAll();
-			io.to(LOBBY_ROOM).emit('lobby:error', { code: 'game-start-failed', message: 'The match could not be started. Ready up to try again.' });
+			room.lobby.unreadyAll();
+			room.nsp?.emit('lobby:error', { code: 'game-start-failed', message: 'The match could not be started. Ready up to try again.' });
 		}
 	};
-	const updateCountdown = () => {
-		if (getLobby().snapshot().readyToStart && countdownStartedAt === null && !matchStarted) {
-			countdownStartedAt = Date.now();
-			countdownInterval = setInterval(emitLobbyState, 1_000);
-			countdownTimeout = setTimeout(() => {
-				if (!getLobby().snapshot().readyToStart) {
-					clearCountdown();
-					emitLobbyState();
+	const updateCountdown = (room: LobbyRoom) => {
+		const { lobby } = room;
+		if (lobby.snapshot().readyToStart && room.countdownStartedAt === null && !room.matchStarted) {
+			room.countdownStartedAt = Date.now();
+			room.countdownInterval = setInterval(() => emitLobbyState(room), 1_000);
+			room.countdownTimeout = setTimeout(() => {
+				if (!lobby.snapshot().readyToStart) {
+					clearCountdown(room);
+					emitLobbyState(room);
 					return;
 				}
-				if (countdownInterval) clearInterval(countdownInterval);
-				countdownInterval = undefined;
-				countdownTimeout = undefined;
-				countdownStartedAt = null;
-				matchStarted = true;
-				emitLobbyState();
-				const readyPlayers = getLobby().snapshot().players;
-				io.to(LOBBY_ROOM).emit('lobby:ready-for-match', {
-					lobbyId: 'main',
+				if (room.countdownInterval) clearInterval(room.countdownInterval);
+				room.countdownInterval = undefined;
+				room.countdownTimeout = undefined;
+				room.countdownStartedAt = null;
+				room.matchStarted = true;
+				emitLobbyState(room);
+				const readyPlayers = lobby.snapshot().players;
+				room.nsp?.emit('lobby:ready-for-match', {
+					lobbyId: room.code,
 					players: readyPlayers,
 				});
-				void startGame(readyPlayers);
+				void startGame(room, readyPlayers);
 			}, matchCountdownMs);
-		} else if (!getLobby().snapshot().readyToStart && countdownStartedAt !== null) {
-			clearCountdown();
+		} else if (!lobby.snapshot().readyToStart && room.countdownStartedAt !== null) {
+			clearCountdown(room);
 		}
-		emitLobbyState();
+		emitLobbyState(room);
 	};
-	const lobby = new LobbyState(options.disconnectGraceMs, updateCountdown, options.store);
-	lobbyRef.current = lobby;
-	const ready = lobby.initialize();
+	// A lobby whose last member is gone closes, unless it is holding its code
+	// through a match.
+	const onLobbyChange = (room: LobbyRoom) => {
+		updateCountdown(room);
+		if (room.lobby.snapshot().playerCount === 0 && !room.matchStarted && room.matchEndsAt === null) closeLobby(room);
+	};
 
-	io.use(async (socket, next) => {
+	// Draws a code and claims it in the same step, so two concurrent hosts
+	// can't both be handed the same one; a taken code writes nothing, so the
+	// loop draws again. Gives up once maxCodeAttempts is reached.
+	const createRoom = (): LobbyRoom | undefined => {
+		for (let attempt = 0; attempt < maxCodeAttempts; attempt += 1) {
+			const code = drawCode();
+			if (lobbies.has(code)) continue;
+			const created: LobbyRoom = { code, lobby: undefined as unknown as LobbyState, countdownStartedAt: null, matchStarted: false, matchEndsAt: null };
+			created.lobby = new LobbyState(options.disconnectGraceMs, () => onLobbyChange(created), options.store, code);
+			lobbies.set(code, created);
+			return created;
+		}
+		return undefined;
+	};
+
+	const lobbyExists = (code: string) => lobbies.has(code);
+
+	const httpServer = createServer(createApp(origins, { roomOf, createRoom, lobbyExists }));
+	const io = new Server(httpServer, { cors: { origin: origins, methods: ['GET', 'POST'] } });
+	const lobbyNamespaces = io.of(LOBBY_NAMESPACE);
+
+	// Checks the token and whether this lobby can take the player, all while
+	// the socket is still connecting: a refused player never reaches the lobby.
+	lobbyNamespaces.use(async (socket, next) => {
+		let user: AuthenticatedUser;
 		try {
-			const user = await authenticateToken(socket.handshake.auth?.token);
-			const requestedName = socket.handshake.auth?.displayName;
-			const displayName = typeof requestedName === 'string' && requestedName.trim().length > 0
-				? requestedName.trim().slice(0, 24)
-				: user.email.split('@')[0].slice(0, 24);
-			socket.data.user = { ...user, displayName } satisfies UserData;
-			next();
+			user = await authenticateToken(socket.handshake.auth?.token);
 		} catch {
 			next(new Error('unauthorized'));
+			return;
 		}
+		const requestedName = socket.handshake.auth?.displayName;
+		const displayName = typeof requestedName === 'string' && requestedName.trim().length > 0
+			? requestedName.trim().slice(0, 24)
+			: user.email.split('@')[0].slice(0, 24);
+		socket.data.user = { ...user, displayName } satisfies UserData;
+		const room = lobbies.get(socket.nsp.name.slice('/lobby/'.length));
+		if (!room) return next(new Error('unknown-lobby'));
+		// Checked before lobby-full: a lobby counting down is always full.
+		if (room.matchStarted || room.countdownStartedAt !== null || room.matchEndsAt !== null) return next(new Error('match-started'));
+		if (!room.lobby.hasMember(user.id) && room.lobby.isFull()) return next(new Error('lobby-full'));
+		socket.data.room = room;
+		next();
 	});
 
-	io.on('connection', async (socket) => {
-		await ready;
+	lobbyNamespaces.on('connection', async (socket) => {
 		const user = socket.data.user as UserData;
+		const room = socket.data.room as LobbyRoom;
+		const { lobby } = room;
+		room.nsp = socket.nsp;
 		const previousSocket = socketsByUserId.get(user.id);
 		socketsByUserId.set(user.id, socket);
 		if (previousSocket && previousSocket.id !== socket.id) previousSocket.disconnect(true);
+		// One lobby at a time: arriving here leaves whichever lobby they were in.
+		const previousRoom = roomOf(user.id);
+		if (previousRoom && previousRoom !== room) await previousRoom.lobby.leave(user.id);
 
-		await lobby.connect(user.id);
-		await socket.join(LOBBY_ROOM);
-		socket.emit('lobby:state', lobbyStatePayload());
+		await lobby.connect(user.id, user.displayName);
+		socket.emit('lobby:state', lobbyStatePayload(room));
 
 		socket.on('lobby:join', async () => {
 			try {
@@ -204,7 +278,7 @@ export function createLobbyService(options: ServerOptions = {}) {
 
 		socket.on('lobby:set-ready', (value: unknown) => {
 			try {
-				if (matchStarted) throw new LobbyError('match-started', 'The lobby has already started the match.');
+				if (room.matchStarted) throw new LobbyError('match-started', 'The lobby has already started the match.');
 				if (typeof value !== 'boolean') throw new LobbyError('invalid-ready-status', 'Choose whether you are ready.');
 				lobby.setReady(user.id, value);
 			} catch (error) {
@@ -224,14 +298,20 @@ export function createLobbyService(options: ServerOptions = {}) {
 	return {
 		httpServer,
 		io,
-		lobby,
-		ready,
+		// The open lobby with this code, for tests that inspect its state.
+		lobbyFor: (code: string) => lobbies.get(code)?.lobby,
+		// Kept so start-up waits on something; lobbies are not restored from
+		// the store until it records which lobby each member is in.
+		ready: Promise.resolve(),
 		close: () => new Promise<void>((resolve) => {
-			lobby.stop();
-			clearCountdown();
+			for (const room of [...lobbies.values()]) closeLobby(room);
 			io.close(() => resolve());
 		}),
 	};
+}
+
+function drawLobbyCode(): string {
+	return Array.from({ length: LOBBY_CODE_LENGTH }, () => LOBBY_CODE_ALPHABET[randomInt(LOBBY_CODE_ALPHABET.length)]).join('');
 }
 
 function emitError(socket: Socket, error: unknown): void {

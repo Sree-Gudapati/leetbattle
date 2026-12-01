@@ -4,7 +4,7 @@ import type { RefObject } from 'react';
 import type { RecentMatch } from '../../login/controller';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const WORD = { W: 'Win', L: 'Loss', D: 'Draw' } as const;
+const WORD = { W: 'Win', L: 'Loss' } as const;
 // The line keeps this much room above and below, in px.
 const PAD_Y = 14;
 // Before the plot is measured (and in tests), it draws at this size.
@@ -26,10 +26,9 @@ function when(playedAt: string): string {
 
 const mode = (teamSize: number) => `${teamSize}v${teamSize}`;
 
-// "3 wins in a row", "1 loss in a row", or "Last match a draw".
+// "3 wins in a row" or "1 loss in a row".
 function streak(matches: RecentMatch[]): string {
 	const kind = matches[matches.length - 1].result;
-	if (kind === 'D') return 'Last match a draw';
 	let run = 0;
 	for (let i = matches.length - 1; i >= 0 && matches[i].result === kind; i--) run++;
 	const word = kind === 'W' ? (run === 1 ? 'win' : 'wins') : (run === 1 ? 'loss' : 'losses');

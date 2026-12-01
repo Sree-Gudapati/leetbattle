@@ -1,21 +1,14 @@
 import type { CSSProperties } from 'react';
 import type { NextLeague } from '../../login/controller';
 
-// The 13 league names, lowest first, only to place a league on the shine
-// scale. The ratings that bound them come from AuthService (leagueMin and
-// nextLeague), so the table itself isn't copied here.
-const LEAGUE_NAMES = [
-	'Bronze I', 'Bronze II', 'Bronze III',
-	'Silver I', 'Silver II', 'Silver III',
-	'Gold I', 'Gold II', 'Gold III',
-	'Diamond I', 'Diamond II', 'Diamond III',
-	'Platinum',
-];
-const METALS = ['bronze', 'silver', 'gold', 'diamond', 'platinum'];
+import { LEAGUES, leagueIndex } from '../../_shared/leagues';
 
-// Where a league sits, 0 (Bronze I) to 12 (Platinum); unknown names count as Bronze I.
+const METALS = ['bronze', 'silver', 'gold', 'platinum', 'diamond'];
+
+// Where a league sits, 0 (Bronze I) to 12 (Diamond, the top league since rank
+// emblems); unknown names count as Bronze I.
 export function leaguePlace(league: string): number {
-	return Math.max(0, LEAGUE_NAMES.indexOf(league));
+	return leagueIndex(league);
 }
 
 // The CSS colour of a league's metal.
@@ -25,16 +18,16 @@ export function metalColour(league: string): string {
 }
 
 // The card's metal colour and how much it shines: Bronze I is nearly matte
-// (0) and Platinum is full foil (1). Set as CSS variables on the page.
+// (0) and Diamond is full foil (1). Set as CSS variables on the page.
 export function leagueLook(league: string): CSSProperties {
 	return {
 		'--lb-pc-metal': metalColour(league),
-		'--lb-pc-shine': (leaguePlace(league) / (LEAGUE_NAMES.length - 1)).toFixed(3),
+		'--lb-pc-shine': (leaguePlace(league) / (LEAGUES.length - 1)).toFixed(3),
 	} as CSSProperties;
 }
 
 // How far the rating is from the league's lowest rating to the next league,
-// 0 to 100. With no next league (Platinum) the bar is full.
+// 0 to 100. With no next league (Diamond) the bar is full.
 export function leagueProgress(rating: number, leagueMin: number, next: NextLeague | null): number {
 	if (!next) return 100;
 	const span = Math.max(1, next.at - leagueMin);

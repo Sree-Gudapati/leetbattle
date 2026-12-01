@@ -6,7 +6,7 @@
 - getUser("u2") should send GET /users/u2 with the bearer token [AC6]
 - getUser should return the public profile from `{ user }` [AC6]
 - getUser should return null when AuthService answers 404 [AC6]
-- updateProfile({ icon: "bolt" }) should send PATCH /account with `{ icon: "bolt" }` [AC2]
+- updateProfile({ icon: "interrobang" }) should send PATCH /account with `{ icon: "interrobang" }` [AC2]
 - updateProfile({ description }) should send PATCH /account with `{ description }` [AC3]
 - setPicture(dataUrl) should send PUT /account/picture with `{ image: dataUrl }` [AC4]
 - removePicture() should send DELETE /account/picture [AC4]
@@ -17,7 +17,7 @@
 - The page should show the description beside the name
 - The page should show "Joined January 2026"
 - The card should show "LeetBattle" and "Ranked" across the top
-- The card should show the league name
+- The card should show the league emblem, named after the league (rank emblems: was the league name as text)
 - The page should give screen readers the rating as text
 - The page should show the four stats: Wins, Losses, Draws and Win rate, each with its number once counted up
 - The Win rate stat should read the rounded percentage (24 of 44 is "55%")
@@ -25,8 +25,8 @@
 - The league row's left end should read the league and its lowest rating ("Gold I" and "600")
 - The league row's right end should read the next league and where it starts ("Gold II" and "700")
 - The league bar should be as full as the rating is far between the ends (684 between 600 and 700 is 84)
-- A Platinum player (nextLeague null) should see "Top league" at the right end
-- A Platinum player's bar should be full (100)
+- A Diamond player (nextLeague null) should see "Top league" at the right end (rank emblems: Diamond is now the top league, was Platinum)
+- A Diamond player's bar should be full (100)
 - The page should not show the player's email
 - The page should set the shine to the league's place out of 12 (Gold I is 6 / 12 = 0.5)
 - The page should set the metal colour from the league's metal (Gold I uses --lb-metal-gold)
@@ -40,11 +40,11 @@
 - Without a picture, the avatar should draw the chosen icon (an svg, no img)
 - With a picture, the avatar should show it as an img whose src is the data: URL
 - Clicking your own avatar should open the picker
-- The picker should list the 8 icons
+- The picker should list the 3 icons: Sword, Code and Interrobang (PR #209: the other 5 were dropped)
 - The picker should have "Upload a picture"
 - Without a picture, the picker should have no "Remove picture"
 - With a picture, the picker should have "Remove picture"
-- Choosing "Bolt" should call updateProfile({ icon: "bolt" })
+- Choosing "Interrobang" should call updateProfile({ icon: "interrobang" })
 - After choosing an icon, the avatar should show the icon from the saved profile (spinning in with lb-pc-swap)
 - Choosing "Remove picture" should call removePicture()
 - Escape should close the picker
@@ -157,7 +157,7 @@
 - Lose from 602 (Gold I, from 600) should shake the league name (lb-pc-shake) and show Silver III
 - Win should float the change by the rating ("+16" style, lb-pc-delta)
 - After a promotion the card's shine should follow the new league (Gold II is 7 / 12 = 0.583)
-- The demo league table should match AuthService's (Bronze I from 1, Gold II from 700, Platinum from 2000, nothing above Platinum)
+- The demo league table should match AuthService's (Bronze I from 1, Gold II from 700, Diamond from 2000, nothing above Diamond)
 
 ## Card depth (between the card and the page; the card itself looks as before)
 - A cast shadow (lb-pc-cast) should sit on the page right behind the card (the element just before the card)
@@ -177,3 +177,8 @@
 - The line drawing in should fill backwards
 - navigation.test.tsx "links to Home, Practice, Lobby, Profile and Settings" becomes "links to Profile and Settings": the account menu no longer repeats the home screen's pages
 - player-card.test.tsx "uploads a PNG export where WebP isn't supported" is replaced by "exports JPEG where the browser cannot export WebP" (code review: a full-size PNG can go over the 200 KB limit)
+
+## Showing that a picture can be uploaded (PR #209)
+- Your own avatar should show "Upload a picture" before you click it, so players know they can use their own picture
+- Someone else's avatar should not show "Upload a picture"
+- A saved icon that is no longer offered (e.g. `bolt`) should draw the sword

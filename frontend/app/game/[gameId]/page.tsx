@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import RequireAuth from '../../login/protected';
 import { useAuth } from '../../login/context';
@@ -19,6 +19,7 @@ import BanScreen from '../components/ban-screen';
 import PickScreen from '../components/pick-screen';
 import WorkspaceSwitcher from '../components/workspace-switcher';
 import ResultScreen from '../components/result-screen';
+import RankUpdate, { rankChangeFor } from '../components/rank-update';
 import ScoreFeed from '../components/score-feed';
 import { isLadderGame } from '../../_shared/ladder-games';
 import { GameSocketProvider, useGameSocket } from '../socket-context';
@@ -36,7 +37,7 @@ function formatClock(totalSeconds: number): string {
 // Counts down locally from the server's last `secondsRemaining`; every new
 // game state resyncs it, so clients never drift far from the server's clock.
 // The match clock (`warn`) turns red with under a minute left.
-function Clock({ seconds, running, warn = false, className = 'font-mono text-[28px] font-bold leading-none text-ink' }: { seconds: number; running: boolean; warn?: boolean; className?: string }) {
+function Clock({ seconds, running, warn = false, className = 'text-[28px] font-bold leading-none text-ink' }: { seconds: number; running: boolean; warn?: boolean; className?: string }) {
 	const [left, setLeft] = useState(seconds);
 
 	useEffect(() => {
@@ -181,8 +182,18 @@ function MatchEditor({ questionIds, defaultQuestionId, submit, shareCode, teamma
 
 function GameContent() {
 	const { gameId } = useParams<{ gameId: string }>();
-	const { user } = useAuth();
+	const { user, refresh } = useAuth();
+	const router = useRouter();
 	const { socket, connected, game, result, error, connect, forfeit, ban, pick, unpick, submit, shareCode, teammateCode, teammateQuestion, chatHistory } = useGameSocket();
+	const ladder = isLadderGame(gameId);
+	// Rank emblems: when a ladder game ends, reload the player (GET /me): its
+	// recent matches hold this game's rating change, shown after the result.
+	const ended = Boolean(result);
+	const [showRank, setShowRank] = useState(false);
+	useEffect(() => {
+		if (ended && ladder && typeof refresh === 'function') void refresh();
+	}, [ended, ladder, refresh]);
+	const rankChange = ended && ladder ? rankChangeFor(user?.recentMatches, gameId) : null;
 	const joined = connected && game !== null;
 	const playing = joined && game.phase === 'playing' && !result;
 	const banning = joined && game.phase === 'banning' && !result;
@@ -255,12 +266,37 @@ function GameContent() {
 		);
 	}
 
+	// Rank emblems: after a ladder result, the rank update, then the Ladder.
+	if (result && showRank && rankChange) {
+		return (
+			<div className="flex min-h-screen flex-col bg-page font-sans text-ink">
+				<HomeTopBar />
+				<RankUpdate
+					before={rankChange.before}
+					after={rankChange.after}
+					won={myTeam !== undefined && result.winner === myTeam}
+					teamSize={game ? Math.max(1, Math.round(game.players.length / 2)) : undefined}
+					onContinue={() => router.push('/ladder')}
+				/>
+			</div>
+		);
+	}
+
 	// Once the match is over, the result takes the whole page (full width, like settings).
 	if (result) {
 		return (
 			<div className="flex min-h-screen flex-col bg-page font-sans text-ink">
 				<HomeTopBar />
-				<ResultScreen ladder={isLadderGame(gameId)} result={result} myTeam={myTeam} scores={game?.scores ?? { a: 0, b: 0 }} players={game?.players ?? []} pool={game?.problemPool ?? []} solved={game?.solved ?? { a: [], b: [] }} />
+				<ResultScreen
+					ladder={ladder}
+					onLadderDone={rankChange ? () => setShowRank(true) : undefined}
+					result={result}
+					myTeam={myTeam}
+					scores={game?.scores ?? { a: 0, b: 0 }}
+					players={game?.players ?? []}
+					pool={game?.problemPool ?? []}
+					solved={game?.solved ?? { a: [], b: [] }}
+				/>
 			</div>
 		);
 	}

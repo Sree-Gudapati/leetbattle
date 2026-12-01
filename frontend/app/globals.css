@@ -815,7 +815,8 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
   width: var(--w); border-right: 2px solid var(--lb-muted);
   animation:
     lb-type-in 1.6s steps(var(--n)) calc(var(--lb-intro-delay) + 0.8s) both,
-    lb-type-caret 1.06s steps(1) calc(var(--lb-intro-delay) + 2.4s) infinite;
+    /* Two whole blinks after the wordmark's cursor starts (+0.7s), so both blink together. */
+    lb-type-caret 1.06s steps(1) calc(var(--lb-intro-delay) + 2.82s) infinite;
 }
 @keyframes lb-focus-in { from { opacity: 0; transform: translateY(28px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
 @supports (animation-timeline: view()) {
@@ -1154,7 +1155,8 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-screen { position: relative; isolation: isolate; min-height: 100dvh; }
 @media (min-width: 861px) { .lb-pc-screen { height: 100dvh; overflow: hidden; } }
 .lb-pc-wrap {
-  --lb-pc-pad-y: clamp(40px, 10vh, 120px);
+  /* US-10-T-11: shrinks on short windows so the page stays one screen; tall windows keep their space. */
+  --lb-pc-pad-y: clamp(24px, calc(16vh - 70px), 120px);
   --lb-pc-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --lb-pc-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   position: relative; flex: 1; min-height: 0; width: 100%;
@@ -1252,7 +1254,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-brand { font-weight: 900; letter-spacing: -0.02em; font-size: 15px; }
 .lb-pc-avatar-spot { position: relative; margin: 7% auto 0; transform: translateZ(60px); transform-style: preserve-3d; z-index: 5; }
 .lb-pc-avatar {
-  width: clamp(120px, min(13vw, 24vh), 220px); height: clamp(120px, min(13vw, 24vh), 220px); border-radius: 50%; border: 0; position: relative; overflow: hidden;
+  width: clamp(96px, min(13vw, calc(30vh - 70px)), 220px); height: clamp(96px, min(13vw, calc(30vh - 70px)), 220px); border-radius: 50%; border: 0; position: relative; overflow: hidden;
   display: grid; place-items: center; color: var(--lb-pc-metal);
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--lb-pc-metal) 30%, var(--lb-raised)), var(--lb-raised) 70%);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lb-pc-metal) 35%, transparent), 0 18px 40px -18px rgb(0 0 0 / 0.8);
@@ -1262,13 +1264,25 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-avatar-button:hover { transform: scale(1.05); }
 .lb-pc-avatar svg { width: 44%; height: 44%; }
 .lb-pc-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+/* PR #209: on your own avatar, a dark wash with "Upload a picture" shows on
+   hover and focus; touch screens (no hover) always show it as a band along the bottom. */
+.lb-pc-avatar-hint {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 0 20%;
+  text-align: center; font-size: 14px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em;
+  color: #fff; background: rgb(0 0 0 / 0.55); border-radius: inherit;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.lb-pc-avatar-button:hover .lb-pc-avatar-hint, .lb-pc-avatar-button:focus-visible .lb-pc-avatar-hint { opacity: 1; }
+@media (hover: none) {
+  .lb-pc-avatar-hint { inset: auto 0 0; height: 30%; padding: 0 22% 6%; font-size: 12px; opacity: 1; border-radius: 0; }
+}
 /* The new picture or icon spins in. */
 .lb-pc-swap { animation: lb-pc-icon-in 0.55s var(--lb-pc-spring) backwards; }
 @keyframes lb-pc-icon-in { from { transform: rotate(-120deg) scale(0.3); opacity: 0; } }
 
 .lb-pc-picker {
   position: absolute; left: 50%; top: calc(100% + 12px); translate: -50% 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(4, 48px); gap: 8px; padding: 12px;
+  display: grid; grid-template-columns: repeat(3, 48px); gap: 8px; padding: 12px;
   border-radius: 10px; background: color-mix(in srgb, var(--lb-surface) 92%, transparent); border: 1px solid var(--lb-line); backdrop-filter: blur(10px);
   box-shadow: 0 24px 50px -20px rgb(0 0 0 / 0.9);
 }
@@ -1288,10 +1302,18 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 @keyframes lb-pc-pop { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
 
 .lb-pc-card-name { margin-top: 7%; text-align: center; font-size: clamp(30px, 3vw, 48px); font-weight: 900; letter-spacing: -0.05em; line-height: 1; overflow-wrap: anywhere; transform: translateZ(40px); }
-.lb-pc-card-league { text-align: center; margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-pc-metal); transform: translateZ(40px); }
+.lb-pc-card-league { text-align: center; margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lb-pc-metal); transform: translateZ(40px); }
+/* US-10-T-11: the Ladder stays one screen, even while queued: on short windows
+   its space, its gaps and the emblem shrink; tall windows keep today's sizes. */
+.lb-lad-main { gap: clamp(12px, calc(5vh - 16px), 24px); padding-block: clamp(16px, calc(8vh - 30px), 40px) clamp(16px, calc(10vh - 40px), 56px); }
+.lb-lad-emblem { display: block; width: clamp(96px, calc(36vh - 110px), 240px); height: clamp(96px, calc(36vh - 110px), 240px); }
+/* US-10-T-11: the rank emblems size with the window's height, so the profile stays one screen. */
+.lb-pc-card-emblem { display: block; margin-inline: auto; width: clamp(44px, 8vh, 108px); height: clamp(44px, 8vh, 108px); }
+.lb-pc-league-emblem { flex: none; width: clamp(48px, 8vh, 88px); height: clamp(48px, 8vh, 88px); }
+.lb-pc-league-emblem svg { display: block; width: 100%; height: 100%; }
 .lb-pc-card-rating { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateZ(50px); }
 .lb-pc-card-rating .lb-pc-odo { font-size: clamp(56px, min(6vw, 10vh), 96px); font-weight: 800; }
-.lb-pc-card-record { margin-top: 18px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid color-mix(in srgb, var(--lb-pc-metal) 22%, var(--lb-line)); padding-top: 16px; transform: translateZ(30px); }
+.lb-pc-card-record { margin-top: 18px; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 1px solid color-mix(in srgb, var(--lb-pc-metal) 22%, var(--lb-line)); padding-top: 16px; transform: translateZ(30px); }
 .lb-pc-card-record div { text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .lb-pc-card-record b { font-size: clamp(20px, 1.7vw, 26px); font-weight: 800; }
 
@@ -1332,7 +1354,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-small:hover { background: var(--lb-raised); }
 .lb-pc-small.lb-pc-save:hover { background: var(--lb-primary); filter: brightness(1.06); }
 
-.lb-pc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); }
+.lb-pc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 18px); }
 @media (max-width: 520px) { .lb-pc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lb-pc-stat {
   position: relative; padding: clamp(10px, 1.4vh, 16px) 12px; border-radius: 8px; background: color-mix(in srgb, var(--lb-surface) 70%, transparent);
@@ -1404,7 +1426,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 }
 @keyframes lb-pc-shine { 0% { background-position: 150% 0; } 60%, 100% { background-position: -100% 0; } }
 .lb-pc-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--lb-muted); }
-.lb-pc-ends span { display: inline-flex; align-items: baseline; gap: 10px; }
+.lb-pc-ends > span { display: inline-flex; align-items: center; gap: 10px; }
 .lb-pc-ends b { font-weight: 600; color: var(--lb-ink); }
 
 /* Last 10 matches: the only part of the column that grows and shrinks. */
@@ -1427,7 +1449,6 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-seg { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .lb-pc-seg.W { stroke: var(--lb-primary); }
 .lb-pc-seg.L { stroke: var(--lb-danger); }
-.lb-pc-seg.D { stroke: var(--lb-muted); }
 /* Each segment draws itself in (pathLength is 1); backwards, so it rests drawn. */
 .lb-pc-seg-draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: lb-pc-draw 0.32s linear backwards; }
 @keyframes lb-pc-draw { from { stroke-dashoffset: 1; } }
@@ -1503,7 +1524,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
   .lb-pc-fill::after { display: none; }
   .lb-pc-odo, .lb-pc-odo-col, .lb-pc-odo-strip { transition: none; }
   .lb-pc-card, .lb-pc-holo, .lb-pc-glitter, .lb-pc-glare, .lb-pc-edge, .lb-pc-metal-layer, .lb-pc-pool { transition: none; }
-  .lb-pc-avatar, .lb-pc-picker button, .lb-pc-pencil, .lb-pc-stat, .lb-pc-sub { transition: none; }
+  .lb-pc-avatar, .lb-pc-avatar-hint, .lb-pc-picker button, .lb-pc-pencil, .lb-pc-stat, .lb-pc-sub { transition: none; }
   .lb-pc-avatar-button:hover, .lb-pc-picker button:hover, .lb-pc-pencil:hover, .lb-pc-stat:hover { transform: none; }
   /* A promotion just shows the new name; a demotion doesn't shake. */
   .lb-pc-peel, .lb-pc-peel-over, .lb-pc-shake { animation: none; }

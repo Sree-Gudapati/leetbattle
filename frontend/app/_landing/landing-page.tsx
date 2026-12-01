@@ -30,8 +30,9 @@ export default function LandingPage() {
 						<span data-testid="pen-tip" aria-hidden="true" className="lb-hero-tip" />
 					</h1>
 					{/* Types itself out after the pen has drawn the wordmark (lb-typed). */}
-					<p className="m-0 font-mono text-lg text-muted">
-						<span data-testid="tagline" className="lb-typed" style={{ '--n': 36, '--w': '36ch' } as React.CSSProperties}>two teams. same problems. one winner</span>
+					{/* In the app's main font, like the wordmark. --w is the line's width in it. */}
+					<p className="m-0 text-lg text-muted">
+						<span data-testid="tagline" className="lb-typed" style={{ '--n': 36, '--w': '18.2em' } as React.CSSProperties}>two teams. same problems. one winner</span>
 					</p>
 					<Link href="/login" className="lb-reveal inline-flex h-[54px] items-center gap-2.5 rounded-[14px] bg-primary px-8 text-base font-bold text-on-primary hover:opacity-90" style={{ '--d': '2.6s' } as React.CSSProperties}>
 						Play

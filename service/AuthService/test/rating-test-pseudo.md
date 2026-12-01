@@ -18,9 +18,9 @@
 - A rating of 99 should be Bronze I
 - A rating of 100 should be Bronze II
 - A rating of 999 should be Gold III
-- A rating of 1000 should be Diamond I
-- A rating of 1999 should be Diamond III
-- A rating of 2000 should be Platinum
+- A rating of 1000 should be Platinum I (Diamond is now the top league, above Platinum)
+- A rating of 1999 should be Platinum III
+- A rating of 2000 should be Diamond
 
 ## A new player (AC1)
 - A player who just signed up should have a rating of 50 in GET /me

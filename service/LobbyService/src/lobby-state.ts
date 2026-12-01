@@ -19,16 +19,16 @@ export interface LobbySnapshot {
 }
 
 export interface LobbyReadiness {
-	lobbyId: 'main';
+	lobbyId: string;
 	players: LobbyPlayer[];
 }
 
 export interface LobbyStore {
 	loadMembers(): Promise<Pick<LobbyPlayer, 'userId' | 'displayName' | 'team'>[]>;
-	addMember(_userId: string, _displayName: string): Promise<void>;
+	addMember(_lobbyCode: string, _userId: string, _displayName: string): Promise<void>;
 	removeMember(_userId: string): Promise<void>;
 	setName(_userId: string, _displayName: string): Promise<void>;
-	setTeam(_userId: string, _team: TeamId): Promise<void>;
+	setTeam(_lobbyCode: string, _userId: string, _team: TeamId): Promise<void>;
 	clearTeam(_userId: string): Promise<void>;
 }
 
@@ -45,6 +45,9 @@ export class LobbyError extends Error {
 interface MemberRecord {
 	player: LobbyPlayer;
 	disconnectTimer?: ReturnType<typeof setTimeout>;
+	// A host is added before their socket arrives, with a stand-in name; their
+	// first connection brings the name they actually chose.
+	namePending?: boolean;
 }
 
 export const MAX_TEAM_SIZE = 3;
@@ -56,9 +59,12 @@ export class LobbyState {
 	private readonly disconnectGraceMs: number;
 	private readonly onChange: () => void;
 	private readonly store?: LobbyStore;
+	// US-9-T-1: which lobby this is, so the store records members per lobby.
+	private readonly lobbyCode: string;
 	private teamSize = MAX_TEAM_SIZE;
 
-	constructor(disconnectGraceMs = DEFAULT_DISCONNECT_GRACE_MS, onChange: () => void = () => undefined, store?: LobbyStore) {
+	constructor(disconnectGraceMs = DEFAULT_DISCONNECT_GRACE_MS, onChange: () => void = () => undefined, store?: LobbyStore, lobbyCode = '') {
+		this.lobbyCode = lobbyCode;
 		this.disconnectGraceMs = disconnectGraceMs;
 		this.onChange = onChange;
 		this.store = store;
@@ -73,9 +79,32 @@ export class LobbyState {
 		}
 	}
 
-	async connect(userId: string): Promise<void> {
+	// US-9-T-1: puts the player who hosted the lobby in it as its first member,
+	// not yet connected. The usual disconnect grace runs, so a host who never
+	// arrives is removed and the empty lobby closes.
+	async addHost(userId: string, displayName: string): Promise<void> {
+		await this.store?.addMember(this.lobbyCode, userId, displayName);
+		this.members.set(userId, { player: { userId, displayName, team: null, connected: false, ready: false }, namePending: true });
+		this.scheduleDisconnectRemoval(userId);
+		this.onChange();
+	}
+
+	hasMember(userId: string): boolean {
+		return this.members.has(userId);
+	}
+
+	isFull(): boolean {
+		return this.members.size >= this.capacity();
+	}
+
+	async connect(userId: string, displayName?: string): Promise<void> {
 		this.connectedUsers.add(userId);
 		const member = this.members.get(userId);
+		if (member?.namePending && displayName) {
+			await this.store?.setName(userId, displayName);
+			member.player.displayName = displayName;
+			member.namePending = false;
+		}
 		if (member) {
 			if (member.disconnectTimer) clearTimeout(member.disconnectTimer);
 			member.disconnectTimer = undefined;
@@ -113,7 +142,7 @@ export class LobbyState {
 		if (this.members.size >= this.capacity()) {
 			throw new LobbyError('lobby-full', 'The lobby is full.');
 		}
-		await this.store?.addMember(userId, displayName);
+		await this.store?.addMember(this.lobbyCode, userId, displayName);
 
 		this.resetReadiness();
 		this.members.set(userId, {
@@ -148,7 +177,7 @@ export class LobbyState {
 			throw new LobbyError('team-full', `Team ${team === 'a' ? '1' : '2'} is full.`);
 		}
 
-		await this.store?.setTeam(userId, team);
+		await this.store?.setTeam(this.lobbyCode, userId, team);
 		this.resetReadiness();
 		member.player.team = team;
 		this.onChange();

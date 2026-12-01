@@ -10,13 +10,15 @@
 //  - In a 1v1, the entry's teamSize should be 1
 //  - In a 2v2, the entry's teamSize should be 2
 //  - The loser of a 1v1 should have an entry with result 'L'
-//  - After a draw, the entry's result should be 'D'
+//  - (Draws were removed) A report with no winner should add no entry
 //  - After 12 reported matches, only 10 entries should be returned
 //  - After 12 reported matches, the entries should be the last 10, oldest first (the first returned is the 3rd match)
 //  - GET /users/:id should also return the player's recentMatches
 //  - An unknown user in the payload should create no match_history row
 //  - An unknown user in the payload should not stop the known player getting their entry
 //  - The signup response's user should include recentMatches []
+//  - Rank emblems: each entry should carry the gameId of its match, so the game
+//    screen can find the rating change from the match it just showed
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { request } from './setup';
@@ -77,6 +79,15 @@ describe('US-7-T-5 recentMatches for a new player', () => {
 	});
 });
 
+describe('Rank emblems: a recent match says which game it was', () => {
+	it('carries the gameId of the reported match', async () => {
+		const [first, second] = await Promise.all([signUp(), signUp()]);
+		const gameId = randomUUID();
+		await report({ gameId, winner: 'a', players: [{ userId: first.id, team: 'a' }, { userId: second.id, team: 'b' }] });
+		expect((await recentOf(first))[0].gameId).toBe(gameId);
+	});
+});
+
 describe('US-7-T-5 a reported match is recorded in recentMatches', () => {
 	it('US-7-T-5 gives the winner of a 1v1 one entry', async () => {
 		const { a } = await oneVsOne('a');
@@ -125,9 +136,9 @@ describe('US-7-T-5 a reported match is recorded in recentMatches', () => {
 		expect((await recentOf(b))[0].result).toBe('L');
 	});
 
-	it('US-7-T-5 records a draw as D', async () => {
+	it('adds no entry for a report with no winner', async () => {
 		const { a } = await oneVsOne(null);
-		expect((await recentOf(a))[0].result).toBe('D');
+		expect((await recentOf(a)).length).toBe(0);
 	});
 });
 

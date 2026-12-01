@@ -15,15 +15,16 @@ import { fakeUser } from './helpers';
 const goldUser = {
 	...fakeUser,
 	rating: 684, league: 'Gold I', leagueMin: 600, nextLeague: { name: 'Gold II', at: 700 } as { name: string; at: number } | null,
-	wins: 24, losses: 17, draws: 3,
+	// 44 matches: there are no draws, so wins and losses make up all of them.
+	wins: 24, losses: 20,
 	icon: 'katana', description: 'Night-owl Python main.', picture: null as string | null,
 };
 
 // Another player's public profile from GET /users/:id (no email).
 const grace = {
-	id: 'u2', name: 'Grace', icon: 'bolt', description: '', picture: null,
+	id: 'u2', name: 'Grace', icon: 'brackets', description: '', picture: null,
 	rating: 120, league: 'Bronze II', leagueMin: 100, nextLeague: { name: 'Bronze III', at: 200 },
-	wins: 1, losses: 2, draws: 0, createdAt: '2026-03-04T00:00:00Z',
+	wins: 1, losses: 2, createdAt: '2026-03-04T00:00:00Z',
 };
 
 const mocks = vi.hoisted(() => ({
@@ -127,9 +128,10 @@ describe('US-7-T-5 the own profile page (AC7)', () => {
 		expect(within(card()).getByText('Ranked').previousElementSibling?.textContent).toBe('LeetBattle');
 	});
 
-	it('US-7-T-5 shows the league name on the card', () => {
+	// Rank emblems: the card shows the league's emblem, named after the league.
+	it('US-7-T-5 shows the league emblem on the card', () => {
 		openOwn();
-		expect(within(card()).getByText('Gold I')).toBeTruthy();
+		expect(within(card()).getByRole('img', { name: 'Gold I' })).toBeTruthy();
 	});
 
 	// The visible rating is an odometer (hidden from screen readers); this is its text.
@@ -169,14 +171,14 @@ describe('US-7-T-5 the own profile page (AC7)', () => {
 		expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('84');
 	});
 
-	// Platinum has no next league.
-	it('US-7-T-5 reads "Top league" at the right end in Platinum', () => {
-		openOwn({ rating: 2100, league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	// Diamond is the top league (rank emblems: it used to be Platinum), so it has no next league.
+	it('US-7-T-5 reads "Top league" at the right end in Diamond', () => {
+		openOwn({ rating: 2100, league: 'Diamond', leagueMin: 2000, nextLeague: null });
 		expect(screen.getByTestId('league-to').textContent).toBe('Top league');
 	});
 
-	it('US-7-T-5 shows a full bar in Platinum', () => {
-		openOwn({ rating: 2100, league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	it('US-7-T-5 shows a full bar in Diamond', () => {
+		openOwn({ rating: 2100, league: 'Diamond', leagueMin: 2000, nextLeague: null });
 		expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
 	});
 
@@ -236,11 +238,11 @@ describe('US-7-T-5 the avatar and the picker (AC8)', () => {
 		expect(screen.getByRole('group', { name: 'Choose your icon' })).toBeTruthy();
 	});
 
-	it('US-7-T-5 lists the 8 icons in the picker', async () => {
+	it('US-7-T-5 lists the 3 icons in the picker (PR #209)', async () => {
 		openOwn();
 		await userEvent.click(avatar());
 		// Each icon button carries its key; Upload and Remove don't.
-		expect(screen.getByRole('group', { name: 'Choose your icon' }).querySelectorAll('button[data-icon]')).toHaveLength(8);
+		expect(screen.getByRole('group', { name: 'Choose your icon' }).querySelectorAll('button[data-icon]')).toHaveLength(3);
 	});
 
 	it('US-7-T-5 offers "Upload a picture" in the picker', async () => {
@@ -264,16 +266,16 @@ describe('US-7-T-5 the avatar and the picker (AC8)', () => {
 	it('US-7-T-5 saves a chosen icon with PATCH /account', async () => {
 		openOwn();
 		await userEvent.click(avatar());
-		await userEvent.click(screen.getByRole('button', { name: 'Bolt' }));
-		expect(mocks.updateProfile).toHaveBeenCalledWith({ icon: 'bolt' });
+		await userEvent.click(screen.getByRole('button', { name: 'Interrobang' }));
+		expect(mocks.updateProfile).toHaveBeenCalledWith({ icon: 'interrobang' });
 	});
 
 	// The saved profile comes back from AuthService and the new icon spins in.
 	it('US-7-T-5 spins the saved icon into the avatar', async () => {
 		openOwn();
 		await userEvent.click(avatar());
-		await userEvent.click(screen.getByRole('button', { name: 'Bolt' }));
-		await waitFor(() => expect(avatar().querySelector('svg.lb-pc-swap')?.getAttribute('data-icon')).toBe('bolt'));
+		await userEvent.click(screen.getByRole('button', { name: 'Interrobang' }));
+		await waitFor(() => expect(avatar().querySelector('svg.lb-pc-swap')?.getAttribute('data-icon')).toBe('interrobang'));
 	});
 
 	it('US-7-T-5 removes the picture with DELETE /account/picture', async () => {
@@ -288,7 +290,7 @@ describe('US-7-T-5 the avatar and the picker (AC8)', () => {
 		mocks.updateProfile.mockRejectedValueOnce(new Error('offline'));
 		openOwn();
 		await userEvent.click(avatar());
-		await userEvent.click(screen.getByRole('button', { name: 'Bolt' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Interrobang' }));
 		expect((await screen.findByRole('alert')).textContent).toBe('Couldn\'t save your icon. Try again.');
 	});
 
@@ -305,7 +307,7 @@ describe('US-7-T-5 the avatar and the picker (AC8)', () => {
 		mocks.updateProfile.mockRejectedValueOnce(new Error('offline'));
 		openOwn();
 		await userEvent.click(avatar());
-		await userEvent.click(screen.getByRole('button', { name: 'Bolt' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Interrobang' }));
 		await screen.findByRole('alert');
 		await userEvent.click(avatar());
 		expect(screen.queryByRole('alert')).toBeNull();
@@ -537,11 +539,39 @@ describe('US-7-T-5 fixes from the code review', () => {
 
 	// The page re-reads GET /me after a save, so a later refresh (say, after a match) isn't hidden.
 	it('reloads the account after saving a change', async () => {
-		mocks.updateProfile.mockResolvedValue({ ...goldUser, icon: 'bolt' });
+		mocks.updateProfile.mockResolvedValue({ ...goldUser, icon: 'interrobang' });
 		openOwn();
 		mocks.refresh.mockClear();
 		await userEvent.click(avatar());
-		await userEvent.click(screen.getByRole('button', { name: 'Bolt' }));
+		await userEvent.click(screen.getByRole('button', { name: 'Interrobang' }));
 		await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+	});
+});
+
+// PR #209: players couldn't tell they could use their own picture until they
+// clicked the avatar and found "Upload a picture" in the picker. The avatar now
+// carries the hint itself (shown on hover and focus, or always on touch screens).
+describe('PR #209 showing that a picture can be uploaded', () => {
+	// The picker is still closed here, so the only "Upload a picture" is the hint.
+	it('#209 shows "Upload a picture" on your own avatar before it is clicked', () => {
+		openOwn();
+		expect(within(avatar()).getByText('Upload a picture')).toBeTruthy();
+	});
+
+	// Grace's card is read-only: nothing to upload, so no hint.
+	it('#209 shows no upload hint on someone else\'s avatar', async () => {
+		mocks.user = goldUser;
+		render(<OtherProfilePage />);
+		await screen.findByRole('heading', { level: 1, name: 'Grace' });
+		expect(screen.queryByText('Upload a picture')).toBeNull();
+	});
+});
+
+// PR #209: the picker offers only the sword, </> and !? now. Players who picked
+// one of the 5 dropped icons keep it in AuthService, and the card draws the sword.
+describe('PR #209 icons that are no longer offered', () => {
+	it('#209 draws the sword for a saved icon that is no longer offered', () => {
+		openOwn({ icon: 'bolt' });
+		expect(avatar().querySelector('svg')?.getAttribute('data-icon')).toBe('katana');
 	});
 });
