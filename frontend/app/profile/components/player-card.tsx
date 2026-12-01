@@ -51,7 +51,7 @@ function AvatarFace({ picture, icon }: { picture?: string | null; icon?: string 
 		: <ProfileIcon key={shown} icon={icon} className={swap} />;
 }
 
-// The 8 icons, "Upload a picture", and "Remove picture" when there is one.
+// The 3 icons, "Upload a picture", and "Remove picture" when there is one.
 function Picker({ profile, onIcon, onUpload, onRemove }: {
 	profile: PublicProfile;
 	onIcon: (_icon: ProfileIconKey) => void;
@@ -184,6 +184,8 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 								}}
 							>
 								{face}
+								{/* PR #209: says what the avatar does before it is clicked. */}
+								<span className="lb-pc-avatar-hint" aria-hidden="true">Upload a picture</span>
 							</button>
 						) : (
 							<div className="lb-pc-avatar">{face}</div>

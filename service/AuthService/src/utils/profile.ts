@@ -1,8 +1,9 @@
 // US-7-T-5: what a player can put on their profile: one of the preset icons,
 // a short description and a small round picture.
 
-// The preset icons. The frontend draws them from the same keys.
-export const ICONS = ['katana', 'brackets', 'terminal', 'bolt', 'flame', 'crown', 'cube', 'moon'];
+// The preset icons. The frontend draws them from the same keys. PR #209 cut
+// them to the sword, </> and !?; a dropped icon already saved stays as it is.
+export const ICONS = ['katana', 'brackets', 'interrobang'];
 
 export const DESCRIPTION_MAX = 80;
 export const PICTURE_MAX_BYTES = 200 * 1024;

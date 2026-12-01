@@ -6,7 +6,7 @@
 - getUser("u2") should send GET /users/u2 with the bearer token [AC6]
 - getUser should return the public profile from `{ user }` [AC6]
 - getUser should return null when AuthService answers 404 [AC6]
-- updateProfile({ icon: "bolt" }) should send PATCH /account with `{ icon: "bolt" }` [AC2]
+- updateProfile({ icon: "interrobang" }) should send PATCH /account with `{ icon: "interrobang" }` [AC2]
 - updateProfile({ description }) should send PATCH /account with `{ description }` [AC3]
 - setPicture(dataUrl) should send PUT /account/picture with `{ image: dataUrl }` [AC4]
 - removePicture() should send DELETE /account/picture [AC4]
@@ -40,11 +40,11 @@
 - Without a picture, the avatar should draw the chosen icon (an svg, no img)
 - With a picture, the avatar should show it as an img whose src is the data: URL
 - Clicking your own avatar should open the picker
-- The picker should list the 8 icons
+- The picker should list the 3 icons: Sword, Code and Interrobang (PR #209: the other 5 were dropped)
 - The picker should have "Upload a picture"
 - Without a picture, the picker should have no "Remove picture"
 - With a picture, the picker should have "Remove picture"
-- Choosing "Bolt" should call updateProfile({ icon: "bolt" })
+- Choosing "Interrobang" should call updateProfile({ icon: "interrobang" })
 - After choosing an icon, the avatar should show the icon from the saved profile (spinning in with lb-pc-swap)
 - Choosing "Remove picture" should call removePicture()
 - Escape should close the picker
@@ -177,3 +177,8 @@
 - The line drawing in should fill backwards
 - navigation.test.tsx "links to Home, Practice, Lobby, Profile and Settings" becomes "links to Profile and Settings": the account menu no longer repeats the home screen's pages
 - player-card.test.tsx "uploads a PNG export where WebP isn't supported" is replaced by "exports JPEG where the browser cannot export WebP" (code review: a full-size PNG can go over the 200 KB limit)
+
+## Showing that a picture can be uploaded (PR #209)
+- Your own avatar should show "Upload a picture" before you click it, so players know they can use their own picture
+- Someone else's avatar should not show "Upload a picture"
+- A saved icon that is no longer offered (e.g. `bolt`) should draw the sword
