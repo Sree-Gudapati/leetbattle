@@ -17,6 +17,8 @@
 //  - An unknown user in the payload should create no match_history row
 //  - An unknown user in the payload should not stop the known player getting their entry
 //  - The signup response's user should include recentMatches []
+//  - Rank emblems: each entry should carry the gameId of its match, so the game
+//    screen can find the rating change from the match it just showed
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { request } from './setup';
@@ -74,6 +76,15 @@ describe('US-7-T-5 recentMatches for a new player', () => {
 			password: 'correct-horse-battery-staple',
 		});
 		expect(res.body.user.recentMatches).toEqual([]);
+	});
+});
+
+describe('Rank emblems: a recent match says which game it was', () => {
+	it('carries the gameId of the reported match', async () => {
+		const [first, second] = await Promise.all([signUp(), signUp()]);
+		const gameId = randomUUID();
+		await report({ gameId, winner: 'a', players: [{ userId: first.id, team: 'a' }, { userId: second.id, team: 'b' }] });
+		expect((await recentOf(first))[0].gameId).toBe(gameId);
 	});
 });
 

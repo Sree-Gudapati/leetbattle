@@ -1262,13 +1262,25 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 .lb-pc-avatar-button:hover { transform: scale(1.05); }
 .lb-pc-avatar svg { width: 44%; height: 44%; }
 .lb-pc-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+/* PR #209: on your own avatar, a dark wash with "Upload a picture" shows on
+   hover and focus; touch screens (no hover) always show it as a band along the bottom. */
+.lb-pc-avatar-hint {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 0 20%;
+  text-align: center; font-size: 14px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em;
+  color: #fff; background: rgb(0 0 0 / 0.55); border-radius: inherit;
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+}
+.lb-pc-avatar-button:hover .lb-pc-avatar-hint, .lb-pc-avatar-button:focus-visible .lb-pc-avatar-hint { opacity: 1; }
+@media (hover: none) {
+  .lb-pc-avatar-hint { inset: auto 0 0; height: 30%; padding: 0 22% 6%; font-size: 12px; opacity: 1; border-radius: 0; }
+}
 /* The new picture or icon spins in. */
 .lb-pc-swap { animation: lb-pc-icon-in 0.55s var(--lb-pc-spring) backwards; }
 @keyframes lb-pc-icon-in { from { transform: rotate(-120deg) scale(0.3); opacity: 0; } }
 
 .lb-pc-picker {
   position: absolute; left: 50%; top: calc(100% + 12px); translate: -50% 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(4, 48px); gap: 8px; padding: 12px;
+  display: grid; grid-template-columns: repeat(3, 48px); gap: 8px; padding: 12px;
   border-radius: 10px; background: color-mix(in srgb, var(--lb-surface) 92%, transparent); border: 1px solid var(--lb-line); backdrop-filter: blur(10px);
   box-shadow: 0 24px 50px -20px rgb(0 0 0 / 0.9);
 }
@@ -1404,7 +1416,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
 }
 @keyframes lb-pc-shine { 0% { background-position: 150% 0; } 60%, 100% { background-position: -100% 0; } }
 .lb-pc-ends { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--lb-muted); }
-.lb-pc-ends span { display: inline-flex; align-items: baseline; gap: 10px; }
+.lb-pc-ends > span { display: inline-flex; align-items: center; gap: 10px; }
 .lb-pc-ends b { font-weight: 600; color: var(--lb-ink); }
 
 /* Last 10 matches: the only part of the column that grows and shrinks. */
@@ -1502,7 +1514,7 @@ html.lb-intro-seen { --lb-intro-delay: 0.1s; }
   .lb-pc-fill::after { display: none; }
   .lb-pc-odo, .lb-pc-odo-col, .lb-pc-odo-strip { transition: none; }
   .lb-pc-card, .lb-pc-holo, .lb-pc-glitter, .lb-pc-glare, .lb-pc-edge, .lb-pc-metal-layer, .lb-pc-pool { transition: none; }
-  .lb-pc-avatar, .lb-pc-picker button, .lb-pc-pencil, .lb-pc-stat, .lb-pc-sub { transition: none; }
+  .lb-pc-avatar, .lb-pc-avatar-hint, .lb-pc-picker button, .lb-pc-pencil, .lb-pc-stat, .lb-pc-sub { transition: none; }
   .lb-pc-avatar-button:hover, .lb-pc-picker button:hover, .lb-pc-pencil:hover, .lb-pc-stat:hover { transform: none; }
   /* A promotion just shows the new name; a demotion doesn't shake. */
   .lb-pc-peel, .lb-pc-peel-over, .lb-pc-shake { animation: none; }

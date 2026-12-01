@@ -4,7 +4,7 @@
 
 ## The profile page shows the signed-in player's stats (AC8)
 - The profile page should show the player's name
-- The profile page should show the player's league (e.g. "Silver II")
+- The profile page should show the player's league (e.g. "Silver II"; rank emblems: as the league's emblem on the player card, named after the league)
 - The profile page should show the player's rating (e.g. "432")
 - The profile page should show the player's number of wins
 - The profile page should show the player's number of losses

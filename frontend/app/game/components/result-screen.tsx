@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { TeamId } from '../../lobby/socket-context';
 import type { GamePlayer, GameResult, PoolProblem } from '../socket-context';
@@ -95,14 +95,18 @@ function Breakdown({ teams, pool, solved }: { teams: ShownTeam[]; pool: PoolProb
 	);
 }
 
-// Counts down on a ladder game's result, then sends the player to the Ladder.
+// Counts down on a ladder game's result, then sends the player to the Ladder,
+// or (rank emblems) hands over to `onDone`, which shows the rank update first.
 // Its own component, so a lobby result never needs the router.
-function BackToLadder() {
+function BackToLadder({ onDone }: { onDone?: () => void }) {
 	const router = useRouter();
 	const [left, setLeft] = useState(BACK_TO_LADDER_SECONDS);
+	// Read when the time is up, so a new callback each render doesn't restart the count.
+	const done = useRef(onDone);
+	done.current = onDone;
 	useEffect(() => {
 		const tick = setInterval(() => setLeft((current) => Math.max(1, current - 1)), 1000);
-		const back = setTimeout(() => router.push('/ladder'), BACK_TO_LADDER_SECONDS * 1000);
+		const back = setTimeout(() => (done.current ? done.current() : router.push('/ladder')), BACK_TO_LADDER_SECONDS * 1000);
 		return () => {
 			clearInterval(tick);
 			clearTimeout(back);
@@ -115,9 +119,11 @@ function BackToLadder() {
 // aren't one of the players), so a no contest or an onlooker gets neither Victory!
 // nor Defeat, just who won.
 // A ladder game (`ladder`) has no Play again: the player goes back to the Ladder.
-export default function ResultScreen({ result, myTeam, scores, players, pool, solved, ladder = false }: {
+export default function ResultScreen({ result, myTeam, scores, players, pool, solved, ladder = false, onLadderDone }: {
 	result: GameResult;
 	ladder?: boolean;
+	// Rank emblems: called instead of opening the Ladder when the countdown ends.
+	onLadderDone?: () => void;
 	myTeam?: TeamId;
 	scores: Record<TeamId, number>;
 	players: GamePlayer[];
@@ -158,7 +164,7 @@ export default function ResultScreen({ result, myTeam, scores, players, pool, so
 
 			<div className="lb-result-rise flex flex-wrap justify-center gap-3" style={{ '--d': `${BUTTONS_AT}s` } as CSSProperties}>
 				{ladder
-					? <BackToLadder />
+					? <BackToLadder onDone={onLadderDone} />
 					: <Link href="/lobby" className={`${BUTTON} bg-primary text-on-primary`}>Play again</Link>}
 				<Link href="/" className={`${BUTTON} border border-line text-ink hover:bg-raised`}>Home</Link>
 			</div>

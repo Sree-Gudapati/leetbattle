@@ -42,7 +42,7 @@ const goldUser = {
 
 // Another player's public profile from GET /users/:id.
 const grace = {
-	id: 'u2', name: 'Grace', icon: 'bolt', description: '', picture: null,
+	id: 'u2', name: 'Grace', icon: 'brackets', description: '', picture: null,
 	rating: 120, league: 'Bronze II', leagueMin: 100, nextLeague: { name: 'Bronze III', at: 200 },
 	wins: 1, losses: 0, createdAt: '2026-03-04T00:00:00Z',
 	recentMatches: [{ result: 'W', change: 18, ratingAfter: 120, teamSize: 1, playedAt: daysAgo(0) }],
@@ -374,8 +374,9 @@ describe('US-7-T-5 demo league table (mirrors AuthService)', () => {
 		expect(demoLeagueFor(700)).toEqual({ league: 'Gold II', leagueMin: 700, nextLeague: { name: 'Gold III', at: 800 } });
 	});
 
-	it('US-7-T-5 has nothing above Platinum', () => {
-		expect(demoLeagueFor(2500)).toEqual({ league: 'Platinum', leagueMin: 2000, nextLeague: null });
+	// Rank emblems: Diamond is now the top league, above Platinum.
+	it('US-7-T-5 has nothing above Diamond', () => {
+		expect(demoLeagueFor(2500)).toEqual({ league: 'Diamond', leagueMin: 2000, nextLeague: null });
 	});
 });
 

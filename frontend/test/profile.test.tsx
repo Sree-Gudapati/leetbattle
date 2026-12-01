@@ -62,9 +62,9 @@ describe('US-7-T-1 the profile page shows the signed-in player\'s stats', () => 
 	});
 
 	it('US-7-T-1 shows the player\'s league', () => {
-		// US-7-T-5: the league is on the player card.
+		// US-7-T-5: the league is on the player card. Rank emblems: as its emblem, named after the league.
 		render(<ProfilePage />);
-		expect(within(screen.getByRole('article', { name: 'Player card' })).getByText('Silver II')).toBeTruthy();
+		expect(within(screen.getByRole('article', { name: 'Player card' })).getByRole('img', { name: 'Silver II' })).toBeTruthy();
 	});
 
 	it('US-7-T-1 shows the player\'s rating', () => {
