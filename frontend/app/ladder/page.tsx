@@ -10,6 +10,7 @@ import { useQueueSocket } from './socket-context';
 import { displayNameOf } from './display-name';
 import type { QueueMode } from './socket-context';
 import MatchStart from './match-start';
+import LadderRank from './rank';
 
 const SIZES: QueueMode[] = ['1v1', '2v2', '3v3'];
 // Players on each team.
@@ -373,14 +374,7 @@ function Ladder() {
 				<div className="relative">
 					<TeamColumn side="mine" label="Your team" size={team} filled={mineFilled} names={myTeamNames} own={you} searching={busy} entered={entered} action={inviteButton} />
 					<TeamColumn side="rivals" label="Rivals" size={team} filled={rivalsFilled} names={matched?.rivals} searching={busy} entered={entered} />
-					<section aria-label="Rank" className="relative flex flex-col items-center gap-5 rounded-[20px] bg-surface p-7">
-						{['top-0 left-0 border-t-2 border-l-2 rounded-tl-[20px]', 'top-0 right-0 border-t-2 border-r-2 rounded-tr-[20px]', 'bottom-0 left-0 border-b-2 border-l-2 rounded-bl-[20px]', 'right-0 bottom-0 border-r-2 border-b-2 rounded-br-[20px]'].map((corner) => (
-							<span key={corner} aria-hidden="true" className={`absolute size-[22px] border-primary ${corner}`} />
-						))}
-						<span className="text-[13px] font-bold tracking-[0.2em] text-muted">RANK</span>
-						<div aria-hidden="true" className="size-[140px] rounded-full bg-raised" />
-						<div aria-hidden="true" className="h-1.5 w-full rounded-[3px] bg-raised" />
-					</section>
+					<LadderRank user={user} />
 					{/* The queue count, only while queued. It folds open under the rank card on
 					    Play and shut again on Leave, so there is no empty gap before PLAY. */}
 					<div data-testid="queue-count-slot" data-collapsed={!waitingIn} className="lb-fold">

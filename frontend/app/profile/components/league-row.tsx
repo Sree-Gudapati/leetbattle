@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { PublicProfile } from '../../login/controller';
 import Odometer from './odometer';
+import RankEmblem from '../../_shared/rank-emblem';
+import ShinyEmblem from '../../_shared/shiny-emblem';
 import { leaguePlace, leagueProgress, metalColour } from './league';
 import { signed } from './recent-matches';
 
@@ -52,7 +54,7 @@ function LeagueName({ league, move }: { league: string; move: Move | null }) {
 }
 
 // The league in its metal colour, the rating, and a bar from the league's
-// lowest rating to the next league (full, with "Top league", in Platinum).
+// lowest rating to the next league (full, with "Top league", in Diamond).
 // When the rating changes, the change floats up by it; a promotion also
 // drops in a "Promoted <league>" banner.
 export default function LeagueRow({ profile }: { profile: PublicProfile }) {
@@ -67,8 +69,9 @@ export default function LeagueRow({ profile }: { profile: PublicProfile }) {
 	return (
 		<section aria-label="League" className="lb-pc-league">
 			<div className="lb-pc-league-head">
-				<div className="flex flex-col gap-2.5">
-					<span className="lb-pc-cap">League</span>
+				{/* Rank emblems: the shiny emblem beside the league's name. */}
+				<div className="flex items-center gap-5">
+					<ShinyEmblem league={league} size={128} decorative />
 					<span className="lb-pc-league-name"><LeagueName league={league} move={move} /></span>
 				</div>
 				<div className="lb-pc-rating-big">
@@ -84,8 +87,9 @@ export default function LeagueRow({ profile }: { profile: PublicProfile }) {
 				<div className="lb-pc-fill" style={{ '--lb-pc-w': `${pct.toFixed(1)}%` } as CSSProperties} />
 			</div>
 			<div className="lb-pc-ends">
-				<span data-testid="league-from">{league} <b>{min}</b></span>
-				<span data-testid="league-to">{next ? <>{next.name} <b>{next.at}</b></> : 'Top league'}</span>
+				{/* Rank emblems: each end shows its league's emblem; the name stays for screen readers. */}
+				<span data-testid="league-from"><RankEmblem league={league} size={48} decorative /><span className="sr-only">{league}</span> <b>{min}</b></span>
+				<span data-testid="league-to">{next ? <><span className="sr-only">{next.name}</span> <b>{next.at}</b><span className="opacity-55"><RankEmblem league={next.name} size={48} decorative /></span></> : 'Top league'}</span>
 			</div>
 			{toast && (
 				<div key={toast.n} role="status" data-testid="promotion-toast" className="lb-pc-toast">
