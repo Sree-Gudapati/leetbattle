@@ -29,7 +29,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower ON users (lower(email));
 
 -- US-7-T-1: each player's rating (everyone starts at 50, in Bronze I) and
--- their match record. Draws are games_played - games_won - games_lost.
+-- their match record. There are no draws, so games_played = games_won + games_lost.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS rating INT NOT NULL DEFAULT 50;
 -- A database that already has the column (with the earlier default of 100)
 -- starts new players at 50 too.
@@ -49,10 +49,23 @@ CREATE TABLE IF NOT EXISTS match_history (
   id            BIGSERIAL PRIMARY KEY,
   user_id       UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   game_id       TEXT NOT NULL,
-  result        TEXT NOT NULL CHECK (result IN ('W', 'L', 'D')),
+  result        TEXT NOT NULL CHECK (result IN ('W', 'L')),
   change        INT NOT NULL,
   rating_after  INT NOT NULL,
   team_size     INT NOT NULL,
   played_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS match_history_user_played ON match_history (user_id, played_at DESC);
+
+-- Draws were removed (level scores at time go to the team that got there
+-- first; a 0-0 is a no contest that isn't rated). Old draw entries leave the
+-- chart, and the result check allows only W and L.
+DELETE FROM match_history WHERE result = 'D';
+ALTER TABLE match_history DROP CONSTRAINT IF EXISTS match_history_result_check;
+ALTER TABLE match_history ADD CONSTRAINT match_history_result_check CHECK (result IN ('W', 'L'));
+-- Accounts from before games_lost existed (it started at 0) or with old draws
+-- have records that don't add up: their losses and draws can't be told apart,
+-- so their record starts again. Ratings are left alone. Safe to run again: a
+-- record that adds up is never touched.
+UPDATE users SET games_played = 0, games_won = 0, games_lost = 0
+  WHERE COALESCE(games_played, 0) <> COALESCE(games_won, 0) + games_lost;

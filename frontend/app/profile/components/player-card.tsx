@@ -230,7 +230,6 @@ export default function PlayerCard({ profile, edit }: { profile: PublicProfile; 
 					<div className="lb-pc-card-record">
 						<div><span className="lb-pc-cap">Wins</span><b><Counted value={profile.wins ?? 0} /></b></div>
 						<div><span className="lb-pc-cap">Losses</span><b><Counted value={profile.losses ?? 0} /></b></div>
-						<div><span className="lb-pc-cap">Draws</span><b><Counted value={profile.draws ?? 0} /></b></div>
 					</div>
 				</article>
 			</div>

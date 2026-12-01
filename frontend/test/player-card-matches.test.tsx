@@ -34,7 +34,8 @@ const tenMatches = Array.from({ length: 10 }, (_, i) => ({
 const goldUser = {
 	...fakeUser,
 	rating: 684, league: 'Gold I', leagueMin: 600, nextLeague: { name: 'Gold II', at: 700 } as { name: string; at: number } | null,
-	wins: 24, losses: 17, draws: 3,
+	// 44 matches: there are no draws, so wins and losses make up all of them.
+	wins: 24, losses: 20,
 	icon: 'katana', description: '', picture: null as string | null,
 	recentMatches: fiveMatches as unknown[] | undefined,
 };
@@ -43,7 +44,7 @@ const goldUser = {
 const grace = {
 	id: 'u2', name: 'Grace', icon: 'bolt', description: '', picture: null,
 	rating: 120, league: 'Bronze II', leagueMin: 100, nextLeague: { name: 'Bronze III', at: 200 },
-	wins: 1, losses: 0, draws: 0, createdAt: '2026-03-04T00:00:00Z',
+	wins: 1, losses: 0, createdAt: '2026-03-04T00:00:00Z',
 	recentMatches: [{ result: 'W', change: 18, ratingAfter: 120, teamSize: 1, playedAt: daysAgo(0) }],
 };
 
@@ -118,11 +119,6 @@ describe('US-7-T-5 last 10 matches: the header', () => {
 		expect(screen.getByTestId('form-streak').textContent).toBe('1 loss in a row');
 	});
 
-	it('US-7-T-5 reads a draw last as "Last match a draw"', () => {
-		openOwn({ recentMatches: [...fiveMatches, { result: 'D', change: 0, ratingAfter: 684, teamSize: 1, playedAt: daysAgo(0) }] });
-		expect(screen.getByTestId('form-streak').textContent).toBe('Last match a draw');
-	});
-
 	// +16 −15 +20 +25 +16 = +62.
 	it('US-7-T-5 shows the net change of the matches', () => {
 		openOwn();
@@ -153,11 +149,6 @@ describe('US-7-T-5 last 10 matches: the rating line', () => {
 	it('US-7-T-5 colours a win\'s segment as a win', () => {
 		const { container } = openOwn();
 		expect(segments(container)[0].classList.contains('W')).toBe(true);
-	});
-
-	it('US-7-T-5 colours a draw\'s segment as a draw', () => {
-		const { container } = openOwn({ recentMatches: [{ result: 'D', change: 0, ratingAfter: 684, teamSize: 1, playedAt: daysAgo(0) }] });
-		expect(segments(container)[0].classList.contains('D')).toBe(true);
 	});
 
 	// Every path is a line segment: nothing fills the space under the line.

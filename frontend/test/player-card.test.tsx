@@ -15,7 +15,8 @@ import { fakeUser } from './helpers';
 const goldUser = {
 	...fakeUser,
 	rating: 684, league: 'Gold I', leagueMin: 600, nextLeague: { name: 'Gold II', at: 700 } as { name: string; at: number } | null,
-	wins: 24, losses: 17, draws: 3,
+	// 44 matches: there are no draws, so wins and losses make up all of them.
+	wins: 24, losses: 20,
 	icon: 'katana', description: 'Night-owl Python main.', picture: null as string | null,
 };
 
@@ -23,7 +24,7 @@ const goldUser = {
 const grace = {
 	id: 'u2', name: 'Grace', icon: 'bolt', description: '', picture: null,
 	rating: 120, league: 'Bronze II', leagueMin: 100, nextLeague: { name: 'Bronze III', at: 200 },
-	wins: 1, losses: 2, draws: 0, createdAt: '2026-03-04T00:00:00Z',
+	wins: 1, losses: 2, createdAt: '2026-03-04T00:00:00Z',
 };
 
 const mocks = vi.hoisted(() => ({

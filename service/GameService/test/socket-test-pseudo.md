@@ -65,7 +65,10 @@
 ## Game should decide the winner when time runs out
 - When team a has the higher score, team a should win
 - When team b has the higher score, team b should win
-- When the scores are level, the game should be a draw
+- When the scores are level, the team that reached its score first should win (draws were removed)
+- A 0-0, or level scores reached at the same moment, should be a no contest with no winner
+- When a submission raises a team's score, GameService should record when
+- A submission that adds no points should record nothing
 
 ## Game should still finish when saving its end fails
 - When the database can't save the end of the game, the players should still receive the result
@@ -291,7 +294,7 @@
  // Game should decide the winner when time runs out
  //  - When team a has the higher score, team a should win
  //  - When team b has the higher score, team b should win
- //  - When the scores are level, the game should be a draw
+ //  - When the scores are level, the team that reached its score first should win (no draws)
 
  // Game should still finish when saving its end fails
  //  - When the database can't save the end of the game, the players should still receive the result

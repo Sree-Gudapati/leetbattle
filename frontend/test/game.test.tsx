@@ -21,7 +21,7 @@
 //  - After confirming, the Forfeit button should be disabled
 // Game page should show the result once the game ends
 //  - When team b wins, "Team 2 wins" should be displayed
-//  - When the game ends in a draw, "Draw" should be displayed
+//  - When the game ends with no winner (a 0-0 at time, "no contest"; draws were removed), "No contest" should be displayed
 //  - Once the game has ended, the Forfeit button should not be shown
 // (The "Each problem in the match pool should be listed" and "Game page should
 // show each problem's details" tests were removed by US-6-T-5: the game page no
@@ -91,13 +91,13 @@
 //  - When the player's team wins, the "Victory!" heading should be displayed, and "Defeat" should not
 //  - When the other team wins, the "Defeat" heading should be displayed, and "Victory!" should not
 //  - Under Defeat, the winning team's heading ("Team 2 wins") should still be displayed
-//  - A draw, or someone who is not a player, should see neither Victory! nor Defeat
+//  - A no contest, or someone who is not a player, should see neither Victory! nor Defeat
 //  - Someone who is not a player should still see "Team 1 wins"
 //  - Victory! should slam in (lb-result-slam); Defeat should sink in (lb-result-sink)
 //  - The line explaining why the game ended should no longer be displayed
 //  - The result should take the whole page: no "Match" heading
 //  - Each team's half ("Team 1" / "Team 2") should list its players in roster order
-//  - Every player on the winning team should get a crown ("Winner"); the losers and a draw get none
+//  - Every player on the winning team should get a crown ("Winner"); the losers and a no contest get none
 //  - With reduced motion, each half should show its final score straight away
 //  - Otherwise the scores should start at 0 and count up to the final score
 //  - A team that finished without points should show 0
@@ -605,11 +605,18 @@ describe('game page result', () => {
 		expect(screen.getByRole('heading', { name: 'Rival team wins' })).toBeTruthy();
 	});
 
-	it('US-6-T-2 shows a draw', () => {
-		configureEndedGame({ winner: null, reason: 'time' });
+	it('shows No contest when the match ends with no winner', () => {
+		configureEndedGame({ winner: null, reason: 'no-contest' });
 		render(<GamePage />);
 
-		expect(screen.getByRole('heading', { name: 'Draw' })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: 'No contest' })).toBeTruthy();
+	});
+
+	it('never says Draw', () => {
+		configureEndedGame({ winner: null, reason: 'no-contest' });
+		render(<GamePage />);
+
+		expect(screen.queryByRole('heading', { name: 'Draw' })).toBeNull();
 	});
 
 	it('US-6-T-2 hides the Forfeit button once the game has ended', () => {
@@ -654,8 +661,8 @@ describe('game page result', () => {
 		expect(screen.getByRole('heading', { name: 'Rival team wins' })).toBeTruthy();
 	});
 
-	it('shows neither Victory! nor Defeat for a draw', () => {
-		configureEndedGame({ winner: null, reason: 'time' });
+	it('shows neither Victory! nor Defeat for a no contest', () => {
+		configureEndedGame({ winner: null, reason: 'no-contest' });
 		render(<GamePage />);
 
 		expect(screen.queryByText(victoryOrDefeat)).toBeNull();
@@ -732,8 +739,8 @@ describe('game page result', () => {
 		expect(within(half('Rival team')).queryAllByRole('img', { name: 'Winner' })).toHaveLength(0);
 	});
 
-	it('puts no crowns on anyone after a draw', () => {
-		configureEndedGame({ winner: null, reason: 'time' });
+	it('puts no crowns on anyone after a no contest', () => {
+		configureEndedGame({ winner: null, reason: 'no-contest' });
 		render(<GamePage />);
 
 		expect(screen.queryAllByRole('img', { name: 'Winner' })).toHaveLength(0);

@@ -3,7 +3,7 @@
 // A new player (AC1)
 //  - A player who just signed up should have a rating of 50 in GET /me
 //  - A player who just signed up should be in the Bronze I league in GET /me
-//  - A player who just signed up should have 0 wins, 0 losses and 0 draws in GET /me
+//  - A player who just signed up should have 0 wins and 0 losses in GET /me
 //  - The signup response's user should already have a rating of 50
 //  - After a player changes their name (PATCH /account), the response's user should still have their rating
 // POST /internal/match-results (AC6, AC7)
@@ -16,7 +16,7 @@
 //  - After a Team A win, a Team B player's rating in GET /me should go down
 //  - After a Team A win, a Team A player's wins in GET /me should be 1
 //  - After a Team A win, a Team B player's losses in GET /me should be 1
-//  - After a draw, a player's draws in GET /me should be 1
+//  - (Draws were removed) A report with no winner should return 400 and change no rating
 //  - Every change should use the ratings from before the match: in the worked example sent as one result, the 350 should end at 370 (not a value based on a teammate's new rating)
 //  - A listed user who doesn't exist should be skipped, and the other players should still be updated
 //  - The response should list each updated player's oldRating, newRating and change
@@ -62,7 +62,7 @@ function report(body: unknown, key: string | null = INTERNAL_KEY) {
 	return req.send(body);
 }
 
-// A 1v1 between two fresh players, with `winner` ('a', 'b' or null for a draw).
+// A 1v1 between two fresh players, with `winner` ('a' or 'b'; null is refused now draws are gone).
 async function oneVsOne(winner: 'a' | 'b' | null) {
 	const [a, b] = await Promise.all([signUp(), signUp()]);
 	const res = await report({ gameId: randomUUID(), winner, players: [{ userId: a.id, team: 'a' }, { userId: b.id, team: 'b' }] });
@@ -80,9 +80,9 @@ describe('US-7-T-1 a new player', () => {
 		expect(profile.league).toBe('Bronze I');
 	});
 
-	it('US-7-T-1 starts a new player with no wins, losses or draws', async () => {
+	it('US-7-T-1 starts a new player with no wins or losses', async () => {
 		const profile = await profileOf(await signUp());
-		expect({ wins: profile.wins, losses: profile.losses, draws: profile.draws }).toEqual({ wins: 0, losses: 0, draws: 0 });
+		expect({ wins: profile.wins, losses: profile.losses }).toEqual({ wins: 0, losses: 0 });
 	});
 
 	// The app uses the signup response as the signed-in user straight away.
@@ -153,9 +153,16 @@ describe('US-7-T-1 POST /internal/match-results updates every player', () => {
 		expect((await profileOf(b)).losses).toBe(1);
 	});
 
-	it('US-7-T-1 counts a draw when there is no winner', async () => {
+	// Draws were removed: GameService never sends a result without a winner
+	// (a 0-0 is a no contest and isn't reported), so AuthService refuses one.
+	it('returns 400 for a report with no winner', async () => {
+		const { res } = await oneVsOne(null);
+		expect(res.status).toBe(400);
+	});
+
+	it('changes no rating for a report with no winner', async () => {
 		const { a } = await oneVsOne(null);
-		expect((await profileOf(a)).draws).toBe(1);
+		expect((await profileOf(a)).rating).toBe(50);
 	});
 
 	// All six changes come from the pre-match ratings; if the 50 were saved as 79

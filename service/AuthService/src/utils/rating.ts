@@ -78,12 +78,12 @@ export interface RatingChange {
 	change: number;
 }
 
-// The actual score: 1 for a win, 0.5 for a draw (no winner), 0 for a loss.
-const scoreFor = (team: TeamId, winner: TeamId | null) => (winner === null ? 0.5 : team === winner ? 1 : 0);
+// The actual score: 1 for a win, 0 for a loss (there are no draws).
+const scoreFor = (team: TeamId, winner: TeamId) => (team === winner ? 1 : 0);
 
 // Every player's change in one match. All of them are worked out from the
 // ratings before the match, so no player's new rating feeds into another's.
-export function rateMatch(players: RatedPlayer[], winner: TeamId | null): RatingChange[] {
+export function rateMatch(players: RatedPlayer[], winner: TeamId): RatingChange[] {
 	const average = (team: TeamId) => teamAverage(players.filter((player) => player.team === team).map((player) => player.rating));
 	const averages: Record<TeamId, number> = { a: average('a'), b: average('b') };
 	return players.map(({ userId, team, rating }) => {
